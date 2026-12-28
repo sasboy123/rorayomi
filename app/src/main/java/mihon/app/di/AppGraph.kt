@@ -153,6 +153,7 @@ interface AppGraph : ViewModelGraph {
     val crashLogUtil: CrashLogUtil
 
     val downloadManager: DownloadManager
+
     // SY -->
     val rustDownloadAdapter: RustDownloadAdapter
     // SY <--
@@ -165,8 +166,10 @@ interface AppGraph : ViewModelGraph {
     val sourceManager: SourceManager
     val trackerManager: TrackerManager
     val extensionManager: ExtensionManager
+
     // SY -->
     val animeExtensionManager: AnimeExtensionManager
+
     // SY <--
     val chapterCache: ChapterCache
     val coverCache: CoverCache
