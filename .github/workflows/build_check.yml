@@ -26,7 +26,7 @@ jobs:
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          targets: aarch64-linux-android
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
@@ -48,7 +48,7 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/29.0.14206865"
           export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
-          ./rust-core/build-android.sh
+          ANDROID_ABIS="arm64-v8a" ./rust-core/build-android.sh
       # SY <--
 
       - name: Set up gradle
@@ -61,4 +61,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: TachiyomiSY-${{ github.sha }}
-          path: app/build/outputs/apk/debug/*.apk
+          # SY -->
+          path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          # SY <--

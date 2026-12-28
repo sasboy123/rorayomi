@@ -11,11 +11,23 @@ MIN_API=26
 mkdir -p "${JNI_OUT}" "${KT_OUT}"
 cd "${SCRIPT_DIR}"
 
+ABIS_RAW="${ANDROID_ABIS:-armeabi-v7a arm64-v8a x86 x86_64}"
+read -r -a ABIS <<< "${ABIS_RAW//,/ }"
+TARGET_ARGS=()
+for abi in "${ABIS[@]}"; do
+  TARGET_ARGS+=(-t "${abi}")
+done
+
+BINDGEN_ABI="${ABIS[0]}"
+for abi in "${ABIS[@]}"; do
+  if [[ "${abi}" == "arm64-v8a" ]]; then
+    BINDGEN_ABI="arm64-v8a"
+    break
+  fi
+done
+
 cargo ndk \
-  -t armeabi-v7a \
-  -t arm64-v8a \
-  -t x86 \
-  -t x86_64 \
+  "${TARGET_ARGS[@]}" \
   --platform "${MIN_API}" \
   -o "${JNI_OUT}" \
   build --release -p rorayomi-download-ffi
@@ -31,7 +43,7 @@ cargo run \
   --crate rorayomi_download_engine \
   --config "${SCRIPT_DIR}/crates/ffi/uniffi.toml" \
   --out-dir "${KT_OUT}" \
-  "${JNI_OUT}/arm64-v8a/librorayomi_download_engine.so"
+  "${JNI_OUT}/${BINDGEN_ABI}/librorayomi_download_engine.so"
 
 echo "Generated UniFFI bindings:"
 find "${KT_OUT}" -type f | sort
