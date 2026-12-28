@@ -37,6 +37,9 @@ include(":baseline-profile")
 include(":core-metadata")
 include(":core:archive")
 include(":core:common")
+// SY -->
+include(":core:download-rs")
+// SY <--
 include(":core:metro")
 include(":core:navigation")
 include(":data")
@@ -56,4 +59,7 @@ include(":icons-sy:material-symbols")
 include(":presentation-core")
 include(":presentation-widget")
 include(":source-api")
+// SY -->
+include(":animesource-api")
+// SY <--
 include(":source-local")

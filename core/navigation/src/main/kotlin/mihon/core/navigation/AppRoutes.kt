@@ -196,4 +196,18 @@ data object SyncTriggerOptionsRoute : NavKey
 
 @Serializable
 data object SyncSettingsSelectorRoute : NavKey
+
+@Serializable
+data object AnimeExtensionsRoute : NavKey
+
+@Serializable
+data class AnimeSourceBrowseRoute(val sourceId: Long) : NavKey
+
+@Serializable
+data class AnimeDetailRoute(
+    val sourceId: Long,
+    val animeUrl: String,
+    val animeTitle: String,
+    val thumbnailUrl: String? = null,
+) : NavKey
 // SY <--

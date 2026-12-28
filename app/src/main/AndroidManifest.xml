@@ -430,6 +430,15 @@
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             tools:remove="screenOrientation" />
+
+        <!-- SY -->
+        <activity
+            android:name=".ui.anime.AnimePlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Tachiyomi" />
+        <!-- SY -->
     </application>
 
     <uses-sdk tools:overrideLibrary="rikka.shizuku.api"

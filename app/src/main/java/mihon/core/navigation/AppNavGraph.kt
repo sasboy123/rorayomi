@@ -27,6 +27,11 @@ import eu.kanade.presentation.more.settings.screen.data.SyncTriggerOptionsScreen
 import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoScreen
+// SY -->
+import eu.kanade.tachiyomi.ui.anime.AnimeDetailScreen
+import eu.kanade.tachiyomi.ui.anime.AnimeExtensionsScreen
+import eu.kanade.tachiyomi.ui.anime.AnimeSourceBrowseScreen
+// SY <--
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionFilterScreen
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
 import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
@@ -298,6 +303,20 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<SyncSettingsSelectorRoute> {
         SyncSettingsSelector()
+    }
+    entry<AnimeExtensionsRoute> {
+        AnimeExtensionsScreen()
+    }
+    entry<AnimeSourceBrowseRoute> { route ->
+        AnimeSourceBrowseScreen(route.sourceId)
+    }
+    entry<AnimeDetailRoute> { route ->
+        AnimeDetailScreen(
+            sourceId = route.sourceId,
+            animeUrl = route.animeUrl,
+            animeTitle = route.animeTitle,
+            thumbnailUrl = route.thumbnailUrl,
+        )
     }
     // SY <--
 }

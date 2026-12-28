@@ -105,6 +105,11 @@ android {
                 "libimagedecoder",
                 "libquickjs",
                 "libsqlite3x",
+                // SY -->
+                "librorayomi_download_engine",
+                "libmpv",
+                "libplayer",
+                // SY <--
             )
                 .map { "**/$it.so" }
         }
@@ -181,10 +186,16 @@ dependencies {
     // SY <--
     implementation(projects.core.archive)
     implementation(projects.core.common)
+    // SY -->
+    implementation(projects.core.downloadRs)
+    // SY <--
     implementation(projects.core.metro)
     implementation(projects.core.navigation)
     implementation(projects.coreMetadata)
     implementation(projects.sourceApi)
+    // SY -->
+    implementation(projects.animesourceApi)
+    // SY <--
     implementation(projects.sourceLocal)
     implementation(projects.data)
     implementation(projects.domain)
@@ -258,6 +269,13 @@ dependencies {
 
     // Image loading
     implementation(libs.bundles.coil)
+
+    // SY -->
+    // Anime video playback (libmpv + ffmpeg-kit)
+    implementation(sylibs.aniyomi.mpv)
+    implementation(sylibs.ffmpeg.kit)
+    implementation(sylibs.arthenica.smartexceptions)
+    // SY <--
     implementation(libs.subsamplingScaleImageView) {
         exclude(module = "image-decoder")
     }

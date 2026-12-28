@@ -1,5 +1,7 @@
 name: CI
-on: [pull_request]
+on:
+  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,6 +22,34 @@ jobs:
           java-version: 25
           distribution: temurin
 
+      # SY -->
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Install Android NDK
+        run: |
+          ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865"
+
+      - name: Test Rust download engine
+        working-directory: rust-core
+        run: cargo test -p rorayomi-download-engine
+
+      - name: Build Rust Android libraries and UniFFI bindings
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+        run: ./rust-core/build-android.sh
+      # SY <--
+
       - name: Set up gradle
         uses: gradle/actions/setup-gradle@v5
 
@@ -29,5 +59,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: TachiyomiSY-${{ github.sha }}.apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: TachiyomiSY-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk

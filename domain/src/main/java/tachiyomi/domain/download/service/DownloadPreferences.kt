@@ -56,6 +56,10 @@ class DownloadPreferences(
 
     val parallelPageLimit: Preference<Int> = preferenceStore.getInt("download_parallel_page_limit", 5)
 
+    // SY -->
+    val useRustDownloadEngine: Preference<Boolean> = preferenceStore.getBoolean("use_rust_download_engine", false)
+    // SY <--
+
     companion object {
         private const val REMOVE_EXCLUDE_CATEGORIES_PREF_KEY = "remove_exclude_categories"
         private const val DOWNLOAD_NEW_CATEGORIES_PREF_KEY = "download_new_categories"
