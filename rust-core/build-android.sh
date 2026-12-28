@@ -32,3 +32,6 @@ cargo run \
   --config "${SCRIPT_DIR}/crates/ffi/uniffi.toml" \
   --out-dir "${KT_OUT}" \
   "${JNI_OUT}/arm64-v8a/librorayomi_download_engine.so"
+
+echo "Generated UniFFI bindings:"
+find "${KT_OUT}" -type f | sort

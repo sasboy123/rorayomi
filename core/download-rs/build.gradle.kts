@@ -13,7 +13,7 @@ android {
     }
 
     sourceSets {
-        getByName("main").java.directories.add("build/generated/uniffi/kotlin")
+        getByName("main").kotlin.directories.add("build/generated/uniffi/kotlin")
     }
 }
 
