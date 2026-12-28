@@ -9,11 +9,13 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
+import mihon.data.extension.model.NetworkAnimeExtensionStore
 import mihon.data.extension.model.NetworkExtensionStore
 import mihon.data.extension.model.NetworkLegacyExtension
 import mihon.data.extension.model.NetworkLegacyExtensionRepo
@@ -54,9 +56,13 @@ class ExtensionStoreService(
                     0x7B.toByte() -> try {
                         json.decodeFromBufferedSource<NetworkLegacyExtensionRepo>(source.peek())
                     } catch (_: IllegalArgumentException) {
-                        json.decodeFromBufferedSource<NetworkExtensionStore>(source)
+                        // SY -->
+                        decodeExtensionStoreJson(source)
+                        // SY <--
                     }
-                    else -> protoBuf.decodeFromByteArray<NetworkExtensionStore>(source.readByteArray())
+                    // SY -->
+                    else -> decodeExtensionStoreProto(source.readByteArray())
+                    // SY <--
                 }
 
                 if (networkStore is NetworkLegacyExtensionRepo && networkStore.indexV2 != null) {
@@ -83,10 +89,10 @@ class ExtensionStoreService(
                 response.body.source().decompressIfGzipped().use { source ->
                     when (source.peek().readByte()) {
                         // "{..."
-                        0x7B.toByte() -> json.decodeFromBufferedSource<NetworkExtensionStore.ExtensionList>(source)
-                        else -> protoBuf.decodeFromByteArray<NetworkExtensionStore.ExtensionList>(
-                            source.readByteArray(),
-                        )
+                        // SY -->
+                        0x7B.toByte() -> decodeExtensionListJson(source)
+                        else -> decodeExtensionListProto(source.readByteArray())
+                        // SY <--
                     }
                         .toAvailableExtensions(store)
                 }
@@ -95,8 +101,10 @@ class ExtensionStoreService(
                 response.body.source().decompressIfGzipped().use { source ->
                     when (source.peek().readByte()) {
                         // "{..."
-                        0x7B.toByte() -> json.decodeFromBufferedSource<NetworkExtensionStore>(source)
-                        else -> protoBuf.decodeFromByteArray<NetworkExtensionStore>(source.readByteArray())
+                        // SY -->
+                        0x7B.toByte() -> decodeExtensionStoreJson(source)
+                        else -> decodeExtensionStoreProto(source.readByteArray())
+                        // SY <--
                     }
                         .extensionList!!
                         .toAvailableExtensions(store)
@@ -117,6 +125,40 @@ class ExtensionStoreService(
         }
     }
 
+    // SY -->
+    private fun decodeExtensionStoreProto(bytes: ByteArray): NetworkExtensionStore {
+        return try {
+            protoBuf.decodeFromByteArray<NetworkExtensionStore>(bytes)
+        } catch (_: SerializationException) {
+            protoBuf.decodeFromByteArray<NetworkAnimeExtensionStore>(bytes).toNetworkExtensionStore()
+        }
+    }
+
+    private fun decodeExtensionListProto(bytes: ByteArray): NetworkExtensionStore.ExtensionList {
+        return try {
+            protoBuf.decodeFromByteArray<NetworkExtensionStore.ExtensionList>(bytes)
+        } catch (_: SerializationException) {
+            protoBuf.decodeFromByteArray<NetworkAnimeExtensionStore.ExtensionList>(bytes).toNetworkExtensionList()
+        }
+    }
+
+    private fun decodeExtensionStoreJson(source: BufferedSource): NetworkExtensionStore {
+        return try {
+            json.decodeFromBufferedSource<NetworkExtensionStore>(source.peek())
+        } catch (_: SerializationException) {
+            json.decodeFromBufferedSource<NetworkAnimeExtensionStore>(source).toNetworkExtensionStore()
+        }
+    }
+
+    private fun decodeExtensionListJson(source: BufferedSource): NetworkExtensionStore.ExtensionList {
+        return try {
+            json.decodeFromBufferedSource<NetworkExtensionStore.ExtensionList>(source.peek())
+        } catch (_: SerializationException) {
+            json.decodeFromBufferedSource<NetworkAnimeExtensionStore.ExtensionList>(source).toNetworkExtensionList()
+        }
+    }
+
+    // SY <--
     private fun BufferedSource.decompressIfGzipped(): BufferedSource {
         val isGzip = peek().use { peeked ->
             try {
