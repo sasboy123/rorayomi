@@ -26,5 +26,6 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.logcat)
 
+    implementation(libs.androidx.annotation)
     implementation(libs.metro.runtime)
 }

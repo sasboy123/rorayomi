@@ -38,7 +38,13 @@ open class Video(
         videoUrl: String?,
         uri: Uri? = null,
         headers: Headers? = null,
-    ) : this(url = url, quality = quality, videoUrl = videoUrl, headers = headers) {
+    ) : this(
+        url = url,
+        quality = quality,
+        videoUrl = videoUrl,
+        headers = headers,
+        subtitleTracks = emptyList(),
+    ) {
         this.uri = uri
     }
 
