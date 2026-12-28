@@ -1,0 +1,6 @@
+# SY-specific file
+[crates.rorayomi_download_engine.bindings.kotlin]
+package_name = "mihon.core.downloadrs.uniffi"
+cdylib_name = "rorayomi_download_engine"
+android = true
+android_cleaner = true

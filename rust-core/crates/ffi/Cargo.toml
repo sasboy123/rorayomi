@@ -1,0 +1,25 @@
+# SY-specific file
+[package]
+name = "rorayomi-download-ffi"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+name = "rorayomi_download_engine"
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen-cli"]
+
+[features]
+default = []
+bindgen-cli = ["uniffi/cli"]
+
+[dependencies]
+rorayomi-download-engine = { path = "../download-engine" }
+thiserror.workspace = true
+tokio.workspace = true
+uniffi.workspace = true

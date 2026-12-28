@@ -1,0 +1,30 @@
+# SY-specific file
+[workspace]
+resolver = "2"
+members = [
+    "crates/download-engine",
+    "crates/ffi",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "net"] }
+tokio-util = { version = "0.7" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+url = "2.5"
+futures-util = "0.3"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+uniffi = "0.33"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"
