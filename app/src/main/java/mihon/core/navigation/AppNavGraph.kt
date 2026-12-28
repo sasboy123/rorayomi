@@ -27,11 +27,9 @@ import eu.kanade.presentation.more.settings.screen.data.SyncTriggerOptionsScreen
 import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoScreen
-// SY -->
 import eu.kanade.tachiyomi.ui.anime.AnimeDetailScreen
 import eu.kanade.tachiyomi.ui.anime.AnimeExtensionsScreen
 import eu.kanade.tachiyomi.ui.anime.AnimeSourceBrowseScreen
-// SY <--
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionFilterScreen
 import eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen
 import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
