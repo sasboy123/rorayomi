@@ -11,14 +11,14 @@ uniffi::setup_scaffolding!();
 
 #[derive(Debug, Error, uniffi::Error)]
 pub enum FfiDownloadError {
-    #[error("{message}")]
-    Engine { message: String },
+    #[error("{detail}")]
+    Engine { detail: String },
 }
 
 impl From<core::DownloadError> for FfiDownloadError {
     fn from(err: core::DownloadError) -> Self {
         Self::Engine {
-            message: err.to_string(),
+            detail: err.to_string(),
         }
     }
 }
@@ -170,7 +170,7 @@ impl DownloadEngineHandle {
             .enable_all()
             .build()
             .map_err(|e| FfiDownloadError::Engine {
-                message: format!("failed to build tokio runtime: {e}"),
+                detail: format!("failed to build tokio runtime: {e}"),
             })?;
 
         let core_config = core::EngineConfig {
