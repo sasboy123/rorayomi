@@ -32,6 +32,10 @@ interface AnimeSource {
 
     suspend fun getHosterList(episode: SEpisode): List<Hoster> = getVideoList(episode).toHosterList()
 
+    suspend fun getVideoList(hoster: Hoster): List<Video> = throw UnsupportedOperationException()
+
+    suspend fun getSeasonList(anime: SAnime): List<SAnime> = throw UnsupportedOperationException()
+
     @Deprecated("Use the suspend API instead", ReplaceWith("getAnimeDetails"))
     fun fetchAnimeDetails(anime: SAnime): Observable<SAnime> = throw UnsupportedOperationException()
 

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.animesource.online
 
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -68,14 +69,36 @@ abstract class ParsedAnimeHttpSource : AnimeHttpSource() {
 
     protected abstract fun episodeFromElement(element: Element): SEpisode
 
+    override fun seasonListParse(response: Response): List<SAnime> {
+        val document = response.asJsoup()
+        return document.select(seasonListSelector()).map(::seasonFromElement)
+    }
+
+    protected open fun seasonListSelector(): String = throw UnsupportedOperationException()
+
+    protected open fun seasonFromElement(element: Element): SAnime = throw UnsupportedOperationException()
+
+    override fun hosterListParse(response: Response): List<Hoster> {
+        val document = response.asJsoup()
+        return document.select(hosterListSelector()).map(::hosterFromElement)
+    }
+
+    protected open fun hosterListSelector(): String = throw UnsupportedOperationException()
+
+    protected open fun hosterFromElement(element: Element): Hoster = throw UnsupportedOperationException()
+
     override fun videoListParse(response: Response): List<Video> {
         val document = response.asJsoup()
         return document.select(videoListSelector()).map { videoFromElement(it) }
     }
 
-    protected abstract fun videoListSelector(): String
+    protected open fun videoListSelector(): String = throw UnsupportedOperationException()
 
-    protected abstract fun videoFromElement(element: Element): Video
+    protected open fun videoFromElement(element: Element): Video = throw UnsupportedOperationException()
 
-    protected abstract fun videoUrlParse(document: Document): String
+    override fun videoUrlParse(response: Response): String {
+        return videoUrlParse(response.asJsoup())
+    }
+
+    protected open fun videoUrlParse(document: Document): String = throw UnsupportedOperationException()
 }

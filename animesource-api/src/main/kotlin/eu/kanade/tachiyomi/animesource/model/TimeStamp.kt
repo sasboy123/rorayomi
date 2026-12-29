@@ -3,12 +3,11 @@ package eu.kanade.tachiyomi.animesource.model
 /**
  * SY-specific file
  */
-enum class TimeStampType {
+enum class ChapterType {
     Opening,
     Ending,
     Recap,
-    MixedOpening,
-    MixedEnding,
+    MixedOp,
     Other,
 }
 
@@ -16,8 +15,8 @@ enum class TimeStampType {
  * SY-specific file
  */
 data class TimeStamp(
-    val startTime: Double,
-    val endTime: Double,
+    val start: Double,
+    val end: Double,
     val name: String,
-    val type: TimeStampType = TimeStampType.Other,
+    val type: ChapterType = ChapterType.Other,
 )

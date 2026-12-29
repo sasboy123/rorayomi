@@ -3,12 +3,14 @@ package eu.kanade.tachiyomi.animesource.online
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.asObservableSuccess
+import eu.kanade.tachiyomi.network.awaitSuccess
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -134,6 +136,50 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
 
     protected abstract fun episodeListParse(response: Response): List<SEpisode>
 
+    override suspend fun getSeasonList(anime: SAnime): List<SAnime> {
+        return client.newCall(seasonListRequest(anime))
+            .awaitSuccess()
+            .let(::seasonListParse)
+    }
+
+    protected open fun seasonListRequest(anime: SAnime): Request {
+        return GET(baseUrl + anime.url, headers)
+    }
+
+    protected open fun seasonListParse(response: Response): List<SAnime> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun getHosterList(episode: SEpisode): List<Hoster> {
+        return client.newCall(hosterListRequest(episode))
+            .awaitSuccess()
+            .let(::hosterListParse)
+    }
+
+    protected open fun hosterListRequest(episode: SEpisode): Request {
+        return GET(baseUrl + episode.url, headers)
+    }
+
+    protected open fun hosterListParse(response: Response): List<Hoster> {
+        throw UnsupportedOperationException()
+    }
+
+    override suspend fun getVideoList(hoster: Hoster): List<Video> {
+        return client.newCall(videoListRequest(hoster))
+            .awaitSuccess()
+            .let { response -> videoListParse(response, hoster) }
+    }
+
+    protected open fun videoListRequest(hoster: Hoster): Request {
+        return GET(hoster.hosterUrl, headers)
+    }
+
+    protected open fun videoListParse(response: Response, hoster: Hoster): List<Video> {
+        throw UnsupportedOperationException()
+    }
+
+    open suspend fun resolveVideo(video: Video): Video? = video
+
     @Suppress("DEPRECATION")
     override suspend fun getVideoList(episode: SEpisode): List<Video> {
         return fetchVideoList(episode).awaitSingle()
@@ -150,10 +196,39 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
         return GET(baseUrl + episode.url, headers)
     }
 
-    protected abstract fun videoListParse(response: Response): List<Video>
+    protected open fun videoListParse(response: Response): List<Video> {
+        throw UnsupportedOperationException()
+    }
+
+    open fun List<Hoster>.sortHosters(): List<Hoster> = this
+
+    open fun List<Video>.sortVideos(): List<Video> {
+        @Suppress("DEPRECATION")
+        return sort()
+    }
+
+    @Deprecated("Use sortVideos instead", ReplaceWith("sortVideos"))
+    protected open fun List<Video>.sort(): List<Video> = this
+
+    @Suppress("DEPRECATION")
+    open suspend fun getVideoUrl(video: Video): String {
+        return fetchVideoUrl(video).awaitSingle()
+    }
+
+    @Deprecated("Use resolveVideo instead", ReplaceWith("resolveVideo"))
+    open fun fetchVideoUrl(video: Video): Observable<String> {
+        return client.newCall(videoUrlRequest(video))
+            .asObservableSuccess()
+            .map(::videoUrlParse)
+    }
 
     open fun videoUrlRequest(video: Video): Request {
-        return GET(video.videoUrl ?: video.url, video.headers ?: headers)
+        return GET(video.videoUrl.ifBlank { video.url }, video.headers ?: headers)
+    }
+
+    @Deprecated("Use resolveVideo instead", ReplaceWith("resolveVideo"))
+    protected open fun videoUrlParse(response: Response): String {
+        throw UnsupportedOperationException()
     }
 
     open fun getAnimeUrl(anime: SAnime): String {

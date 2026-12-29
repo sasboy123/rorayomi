@@ -3,9 +3,9 @@ package eu.kanade.tachiyomi.animesource.model
 /**
  * SY-specific file
  */
-data class Hoster(
-    val hosterUrl: String,
-    val hosterName: String,
+open class Hoster(
+    val hosterUrl: String = "",
+    val hosterName: String = "",
     val videoList: List<Video>? = null,
     val internalData: String = "",
     val lazy: Boolean = false,
@@ -15,8 +15,8 @@ data class Hoster(
 
         fun List<Video>.toHosterList(): List<Hoster> = listOf(
             Hoster(
-                hosterUrl = NO_HOSTER_LIST,
-                hosterName = "",
+                hosterUrl = "",
+                hosterName = NO_HOSTER_LIST,
                 videoList = this,
             ),
         )

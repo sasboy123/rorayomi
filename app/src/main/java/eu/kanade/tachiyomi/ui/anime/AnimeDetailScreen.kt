@@ -37,9 +37,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.Hoster.Companion.toHosterList
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,6 +86,7 @@ fun AnimeDetailScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var selectedEpisode by remember { mutableStateOf<SEpisode?>(null) }
+    var hosters by remember { mutableStateOf<List<Hoster>>(emptyList()) }
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var isLoadingVideos by remember { mutableStateOf(false) }
 
@@ -105,14 +109,53 @@ fun AnimeDetailScreen(
         }
     }
 
+    fun loadVideosForHoster(hoster: Hoster) {
+        if (source == null) return
+        val preloaded = hoster.videoList
+        if (preloaded != null) {
+            videos = preloaded
+            return
+        }
+        isLoadingVideos = true
+        scope.launch {
+            try {
+                videos = withContext(Dispatchers.IO) { source.getVideoList(hoster) }
+            } catch (e: Throwable) {
+                snackbarHostState.showSnackbar("Failed to load streams: ${e.message ?: e::class.simpleName}")
+            } finally {
+                isLoadingVideos = false
+            }
+        }
+    }
+
     fun loadVideos(episode: SEpisode) {
         if (source == null) return
         selectedEpisode = episode
+        hosters = emptyList()
         videos = emptyList()
         isLoadingVideos = true
         scope.launch {
             try {
-                videos = withContext(Dispatchers.IO) { source.getVideoList(episode) }
+                val resolvedHosters = withContext(Dispatchers.IO) {
+                    try {
+                        source.getHosterList(episode)
+                    } catch (_: UnsupportedOperationException) {
+                        source.getVideoList(episode).toHosterList()
+                    } catch (_: IllegalStateException) {
+                        source.getVideoList(episode).toHosterList()
+                    }
+                }
+                hosters = resolvedHosters
+                when {
+                    resolvedHosters.size == 1 -> {
+                        val only = resolvedHosters.first()
+                        videos = only.videoList
+                            ?: withContext(Dispatchers.IO) { source.getVideoList(only) }
+                    }
+                    resolvedHosters.all { it.videoList != null } -> {
+                        videos = resolvedHosters.flatMap { it.videoList.orEmpty() }
+                    }
+                }
             } catch (e: Throwable) {
                 snackbarHostState.showSnackbar("Failed to load streams: ${e.message ?: e::class.simpleName}")
                 selectedEpisode = null
@@ -122,17 +165,31 @@ fun AnimeDetailScreen(
         }
     }
 
+    suspend fun resolveStream(video: Video): Video {
+        if (source is AnimeHttpSource && !video.initialized) {
+            return withContext(Dispatchers.IO) {
+                runCatching { source.resolveVideo(video) }.getOrNull() ?: video
+            }
+        }
+        return video
+    }
+
     fun enqueueDownload(episode: SEpisode, video: Video) {
-        val streamUrl = video.videoUrl ?: video.url
-        val headers = video.headers
-            ?.let { h -> (0 until h.size).associate { h.name(it) to h.value(it) } }
-            .orEmpty()
         val safeStem = "${anime.title}_${episode.name}"
             .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
             .take(80)
         val outDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "anime_downloads/$safeStem")
         scope.launch {
             try {
+                val resolved = resolveStream(video)
+                val streamUrl = resolved.videoUrl.ifBlank { resolved.url }
+                if (streamUrl.isBlank()) {
+                    snackbarHostState.showSnackbar("Stream URL is empty")
+                    return@launch
+                }
+                val headers = resolved.headers
+                    ?.let { h -> (0 until h.size).associate { h.name(it) to h.value(it) } }
+                    .orEmpty()
                 if (!rustDownloadAdapter.isEnabled()) {
                     snackbarHostState.showSnackbar("Enable Rust download engine in settings to download anime")
                     return@launch
@@ -273,17 +330,40 @@ fun AnimeDetailScreen(
                             CircularProgressIndicator()
                         }
                     }
+                    videos.isEmpty() && hosters.isNotEmpty() -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            hosters.forEach { hoster ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { loadVideosForHoster(hoster) }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = hoster.hosterName.ifBlank { hoster.hosterUrl.ifBlank { "Server" } },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     videos.isEmpty() -> Text("No playable streams returned.")
                     else -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             videos.forEach { video ->
+                                val label = video.videoTitle.ifBlank { "Stream" }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = video.quality,
+                                        text = label,
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 2,
@@ -299,22 +379,29 @@ fun AnimeDetailScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            val streamUrl = video.videoUrl ?: video.url
-                                            val headers = video.headers
-                                                ?.let { h -> (0 until h.size).associate { h.name(it) to h.value(it) } }
-                                                .orEmpty()
-                                            val intent = AnimePlayerActivity.newIntent(
-                                                context = context,
-                                                url = streamUrl,
-                                                title = anime.title,
-                                                subtitle = "${episode.name} · ${video.quality}",
-                                                headers = headers,
-                                                subtitleTracks = video.subtitleTracks,
-                                                audioTracks = video.audioTracks,
-                                                mpvArgs = video.mpvArgs,
-                                            )
-                                            context.startActivity(intent)
-                                            selectedEpisode = null
+                                            scope.launch {
+                                                val resolved = resolveStream(video)
+                                                val streamUrl = resolved.videoUrl.ifBlank { resolved.url }
+                                                if (streamUrl.isBlank()) {
+                                                    snackbarHostState.showSnackbar("Stream URL is empty")
+                                                    return@launch
+                                                }
+                                                val headers = resolved.headers
+                                                    ?.let { h -> (0 until h.size).associate { h.name(it) to h.value(it) } }
+                                                    .orEmpty()
+                                                val intent = AnimePlayerActivity.newIntent(
+                                                    context = context,
+                                                    url = streamUrl,
+                                                    title = anime.title,
+                                                    subtitle = "${episode.name} · $label",
+                                                    headers = headers,
+                                                    subtitleTracks = resolved.subtitleTracks,
+                                                    audioTracks = resolved.audioTracks,
+                                                    mpvArgs = resolved.mpvArgs,
+                                                )
+                                                context.startActivity(intent)
+                                                selectedEpisode = null
+                                            }
                                         },
                                     ) {
                                         Icon(
