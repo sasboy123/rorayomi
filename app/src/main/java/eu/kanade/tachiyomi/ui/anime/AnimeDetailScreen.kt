@@ -392,6 +392,15 @@ fun AnimeDetailScreen(
                                                     audioTracks = resolved.audioTracks,
                                                     mpvArgs = resolved.mpvArgs,
                                                 )
+                                                AnimeQuickStore.recordWatched(
+                                                    context = context,
+                                                    sourceId = sourceId,
+                                                    animeUrl = anime.url,
+                                                    animeTitle = anime.title,
+                                                    thumbnailUrl = anime.thumbnail_url,
+                                                    episodeNumber = episode.episode_number,
+                                                    episodeName = episode.name,
+                                                )
                                                 context.startActivity(intent)
                                                 selectedEpisode = null
                                             }
