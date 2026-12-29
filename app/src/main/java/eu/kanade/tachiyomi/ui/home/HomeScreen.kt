@@ -599,6 +599,7 @@ sealed interface TabEvent {
 
     // SY -->
     data object Anime : TabEvent
+
     // SY <--
     data object Updates : TabEvent
     data object History : TabEvent
