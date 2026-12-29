@@ -705,4 +705,9 @@ When this option is disabled, the gestures still work the same way, but those in
 
     <!-- Humanize time -->
     <string name="humanize_fallback">moments ago</string>
+
+    <!-- Rorayomi UI -->
+    <string name="theme_rorayomi">Rorayomi</string>
+    <string name="label_manga">Manga</string>
+    <string name="label_anime">Anime</string>
 </resources>
