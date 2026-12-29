@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.core.common.util.system.logcat
+import java.io.File
 import java.util.Locale
 
 private enum class AspectMode(val label: String) {
@@ -205,7 +208,11 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
         }
     }
 
-    override fun eventProperty(property: String, value: String) = Unit
+    override fun eventProperty(property: String, value: String) {
+        if (property == "sid" || property == "aid") {
+            refreshTracks()
+        }
+    }
 
     override fun eventProperty(property: String, value: Double) {
         runOnUiThread {
@@ -226,8 +233,15 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
             MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
                 if (!fileLoadedOnce) {
                     fileLoadedOnce = true
+                    var hasSelectedSub = (MPVLib.getPropertyString("sid") ?: "no") != "no"
                     externalSubtitles.forEach { track ->
-                        MPVLib.command(arrayOf("sub-add", track.url, "auto", track.lang))
+                        val flag = if (!hasSelectedSub) {
+                            hasSelectedSub = true
+                            "select"
+                        } else {
+                            "auto"
+                        }
+                        MPVLib.command(arrayOf("sub-add", track.url, flag, track.lang))
                     }
                     externalAudio.forEach { track ->
                         MPVLib.command(arrayOf("audio-add", track.url, "auto", track.lang))
@@ -251,9 +265,29 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
         }
     }
 
+    private fun copyMpvAssets(): File {
+        val mpvDir = File(applicationContext.filesDir, "mpv").apply { mkdirs() }
+        listOf("subfont.ttf", "cacert.pem").forEach { name ->
+            val target = File(mpvDir, name)
+            if (target.isFile && target.length() > 0L) return@forEach
+            runCatching {
+                assets.open(name).use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+            }.onFailure { e ->
+                logcat(LogPriority.WARN, e) { "Failed to copy mpv asset $name" }
+            }
+        }
+        return mpvDir
+    }
+
     private fun initMpv() {
         try {
+            val mpvDir = copyMpvAssets()
             MPVLib.create(applicationContext, "warn")
+            MPVLib.setOptionString("config", "yes")
+            MPVLib.setOptionString("config-dir", mpvDir.absolutePath)
+            MPVLib.setOptionString("sub-fonts-dir", mpvDir.absolutePath)
             MPVLib.setOptionString("profile", "fast")
             MPVLib.setOptionString("vo", "gpu")
             MPVLib.setOptionString("gpu-context", "android")
@@ -263,6 +297,16 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
             MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
             MPVLib.setOptionString("keep-open", "yes")
             MPVLib.setOptionString("sub-auto", "fuzzy")
+            MPVLib.setOptionString("sub-visibility", "yes")
+            MPVLib.setOptionString("slang", "en,eng,english")
+            MPVLib.setOptionString("ytdl", "no")
+            val caCert = File(mpvDir, "cacert.pem")
+            if (caCert.isFile && caCert.length() > 0L) {
+                MPVLib.setOptionString("tls-verify", "yes")
+                MPVLib.setOptionString("tls-ca-file", caCert.absolutePath)
+            }
+            MPVLib.setOptionString("demuxer-max-bytes", "${64 * 1024 * 1024}")
+            MPVLib.setOptionString("demuxer-max-back-bytes", "${64 * 1024 * 1024}")
 
             headers.forEach { (key, value) ->
                 when (key.lowercase(Locale.ROOT)) {
@@ -288,6 +332,8 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
             MPVLib.observeProperty("paused-for-cache", MPVLib.mpvFormat.MPV_FORMAT_FLAG)
             MPVLib.observeProperty("speed", MPVLib.mpvFormat.MPV_FORMAT_DOUBLE)
             MPVLib.observeProperty("track-list/count", MPVLib.mpvFormat.MPV_FORMAT_INT64)
+            MPVLib.observeProperty("sid", MPVLib.mpvFormat.MPV_FORMAT_STRING)
+            MPVLib.observeProperty("aid", MPVLib.mpvFormat.MPV_FORMAT_STRING)
             MPVLib.addObserver(this)
             mpvInitialized = true
         } catch (e: Throwable) {
@@ -377,6 +423,9 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
     private fun setTrack(property: String, trackId: Int?) {
         if (!mpvInitialized) return
         MPVLib.setPropertyString(property, trackId?.toString() ?: "no")
+        if (property == "sid") {
+            MPVLib.setPropertyBoolean("sub-visibility", trackId != null)
+        }
         refreshTracks()
     }
 
@@ -663,7 +712,10 @@ private fun TrackSelectionDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 if (allowDisable) {
                     val noneSelected = tracks.none { it.selected }
                     Row(
