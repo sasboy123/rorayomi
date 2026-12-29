@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -87,7 +89,9 @@ fun AnimeDetailScreen(
 
     var selectedEpisode by remember { mutableStateOf<SEpisode?>(null) }
     var hosters by remember { mutableStateOf<List<Hoster>>(emptyList()) }
+    var selectedHosterName by remember { mutableStateOf<String?>(null) }
     var videos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var videoError by remember { mutableStateOf<String?>(null) }
     var isLoadingVideos by remember { mutableStateOf(false) }
 
     LaunchedEffect(source, animeUrl) {
@@ -111,17 +115,20 @@ fun AnimeDetailScreen(
 
     fun loadVideosForHoster(hoster: Hoster) {
         if (source == null) return
+        selectedHosterName = hoster.hosterName.ifBlank { hoster.hosterUrl.ifBlank { "Server" } }
+        videoError = null
         val preloaded = hoster.videoList
         if (preloaded != null) {
             videos = preloaded
             return
         }
+        videos = emptyList()
         isLoadingVideos = true
         scope.launch {
             try {
                 videos = withContext(Dispatchers.IO) { source.getVideoList(hoster) }
             } catch (e: Throwable) {
-                snackbarHostState.showSnackbar("Failed to load streams: ${e.message ?: e::class.simpleName}")
+                videoError = "Failed to load streams: ${e.message ?: e::class.simpleName}"
             } finally {
                 isLoadingVideos = false
             }
@@ -132,7 +139,9 @@ fun AnimeDetailScreen(
         if (source == null) return
         selectedEpisode = episode
         hosters = emptyList()
+        selectedHosterName = null
         videos = emptyList()
+        videoError = null
         isLoadingVideos = true
         scope.launch {
             try {
@@ -149,6 +158,7 @@ fun AnimeDetailScreen(
                 when {
                     resolvedHosters.size == 1 -> {
                         val only = resolvedHosters.first()
+                        selectedHosterName = only.hosterName.ifBlank { only.hosterUrl.ifBlank { "Server" } }
                         videos = only.videoList
                             ?: withContext(Dispatchers.IO) { source.getVideoList(only) }
                     }
@@ -157,8 +167,7 @@ fun AnimeDetailScreen(
                     }
                 }
             } catch (e: Throwable) {
-                snackbarHostState.showSnackbar("Failed to load streams: ${e.message ?: e::class.simpleName}")
-                selectedEpisode = null
+                videoError = "Failed to load streams: ${e.message ?: e::class.simpleName}"
             } finally {
                 isLoadingVideos = false
             }
@@ -330,31 +339,15 @@ fun AnimeDetailScreen(
                             CircularProgressIndicator()
                         }
                     }
-                    videos.isEmpty() && hosters.isNotEmpty() -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            hosters.forEach { hoster ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { loadVideosForHoster(hoster) }
-                                        .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = hoster.hosterName.ifBlank { hoster.hosterUrl.ifBlank { "Server" } },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    videos.isEmpty() -> Text("No playable streams returned.")
-                    else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    videoError != null -> Text(
+                        text = videoError.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    videos.isNotEmpty() -> {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             videos.forEach { video ->
                                 val label = video.videoTitle.ifBlank { "Stream" }
                                 Row(
@@ -413,7 +406,49 @@ fun AnimeDetailScreen(
                             }
                         }
                     }
+                    selectedHosterName != null -> Text("No playable streams returned for $selectedHosterName.")
+                    hosters.isNotEmpty() -> {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            hosters.forEach { hoster ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { loadVideosForHoster(hoster) }
+                                        .padding(vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = hoster.hosterName.ifBlank { hoster.hosterUrl.ifBlank { "Server" } },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> Text("No playable streams returned.")
                 }
+            },
+            dismissButton = if (selectedHosterName != null && hosters.size > 1 && !isLoadingVideos) {
+                {
+                    TextButton(
+                        onClick = {
+                            selectedHosterName = null
+                            videos = emptyList()
+                            videoError = null
+                        },
+                    ) {
+                        Text("Servers")
+                    }
+                }
+            } else {
+                null
             },
             confirmButton = {
                 TextButton(onClick = { selectedEpisode = null }) {
