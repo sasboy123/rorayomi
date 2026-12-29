@@ -93,14 +93,12 @@ fun MoreScreen(
                     )
                 }
             }
-            if (!showNavHistory) {
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.label_recent_manga),
-                        icon = SYMaterialSymbols.Rounded.History,
-                        onPreferenceClick = onClickHistory,
-                    )
-                }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.label_recent_manga),
+                    icon = SYMaterialSymbols.Rounded.History,
+                    onPreferenceClick = onClickHistory,
+                )
             }
             // SY <--
 

@@ -13,7 +13,6 @@ import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import mihon.core.navigation.AnimeExtensionsRoute
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
@@ -24,7 +23,6 @@ import mihon.core.navigation.SourcesFilterRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.TravelExplore
-import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -60,17 +58,10 @@ fun sourcesTab(
             when (smartSearchConfig) {
                 null -> {
                     it.plus(
-                        listOf(
-                            AppBar.Action(
-                                title = "Anime",
-                                icon = MaterialSymbols.RoundedFilled.PlayArrow,
-                                onClick = { navigator.push(AnimeExtensionsRoute) },
-                            ),
-                            AppBar.Action(
-                                title = stringResource(MR.strings.action_filter),
-                                icon = MaterialSymbols.Rounded.FilterList,
-                                onClick = { navigator.push(SourcesFilterRoute) },
-                            ),
+                        AppBar.Action(
+                            title = stringResource(MR.strings.action_filter),
+                            icon = MaterialSymbols.Rounded.FilterList,
+                            onClick = { navigator.push(SourcesFilterRoute) },
                         ),
                     )
                 }

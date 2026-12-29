@@ -19,6 +19,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
 import mihon.icons.materialsymbols.rounded.SelectAll
+import mihon.icons.sy.materialsymbols.SYMaterialSymbols
+import mihon.icons.sy.materialsymbols.rounded.History
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.Pill
@@ -41,6 +43,7 @@ fun LibraryToolbar(
     onClickSyncNow: () -> Unit,
     onClickSyncExh: (() -> Unit)?,
     isSyncEnabled: Boolean,
+    onClickHistory: (() -> Unit)? = null,
     // SY <--
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
@@ -65,6 +68,7 @@ fun LibraryToolbar(
         onClickSyncNow = onClickSyncNow,
         onClickSyncExh = onClickSyncExh,
         isSyncEnabled = isSyncEnabled,
+        onClickHistory = onClickHistory,
         // SY <--
         scrollBehavior = scrollBehavior,
     )
@@ -84,6 +88,7 @@ private fun LibraryRegularToolbar(
     onClickSyncNow: () -> Unit,
     onClickSyncExh: (() -> Unit)?,
     isSyncEnabled: Boolean,
+    onClickHistory: (() -> Unit)? = null,
     // SY <--
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
@@ -111,7 +116,16 @@ private fun LibraryRegularToolbar(
         actions = {
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
             AppBarActions(
-                listOf(
+                listOfNotNull(
+                    // SY -->
+                    onClickHistory?.let {
+                        AppBar.Action(
+                            title = stringResource(MR.strings.label_recent_manga),
+                            icon = SYMaterialSymbols.Rounded.History,
+                            onClick = it,
+                        )
+                    },
+                    // SY <--
                     AppBar.Action(
                         title = stringResource(MR.strings.action_filter),
                         icon = MaterialSymbols.Rounded.FilterList,

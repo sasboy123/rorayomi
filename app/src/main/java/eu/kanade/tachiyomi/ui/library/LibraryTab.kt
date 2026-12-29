@@ -117,7 +117,7 @@ fun LibraryTab() {
     Scaffold(
         topBar = { scrollBehavior ->
             val title = state.getToolbarTitle(
-                defaultTitle = stringResource(MR.strings.label_library),
+                defaultTitle = stringResource(/* SY --> */ SYMR.strings.label_manga /* SY <-- */),
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
                 page = state.coercedActiveCategoryIndex,
             )
@@ -155,6 +155,7 @@ fun LibraryTab() {
                 },
                 onClickSyncExh = viewModel::openFavoritesSyncDialog.takeIf { state.showSyncExh },
                 isSyncEnabled = state.isSyncEnabled,
+                onClickHistory = { navigator.push(TopLevelRoute.History) },
                 // SY <--
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,

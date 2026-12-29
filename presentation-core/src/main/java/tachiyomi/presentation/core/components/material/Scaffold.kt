@@ -11,6 +11,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,9 @@ fun Scaffold(
 ) {
     var fabHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    // SY -->
+    val bottomNavPadding = LocalBottomNavPadding.current
+    // SY <--
 
     androidx.compose.material3.Scaffold(
         modifier = modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
@@ -58,9 +62,10 @@ fun Scaffold(
         contentColor = contentColor,
         contentWindowInsets = contentWindowInsets,
     ) { contentPadding ->
-        val paddingValues = remember(contentPadding) {
+        val paddingValues = remember(contentPadding, /* SY --> */ bottomNavPadding /* SY <-- */) {
             FabAwarePaddingValues(contentPadding) {
-                if (fabHeight == 0) 0.dp else with(density) { fabHeight.toDp() } + FabSpacing
+                (if (fabHeight == 0) 0.dp else with(density) { fabHeight.toDp() } + FabSpacing) +
+                    /* SY --> */ bottomNavPadding /* SY <-- */
             }
         }
         content(paddingValues)
@@ -82,3 +87,7 @@ private class FabAwarePaddingValues(
     override fun calculateBottomPadding(): Dp = base.calculateBottomPadding() + extraBottom()
 }
 private val FabSpacing = 16.dp
+
+// SY -->
+val LocalBottomNavPadding = compositionLocalOf { 0.dp }
+// SY <--
