@@ -62,11 +62,11 @@ data class Video(
         uri: Uri? = null,
         headers: Headers? = null,
     ) : this(
-        url = url,
-        quality = quality,
-        videoUrl = videoUrl,
+        videoUrl = videoUrl ?: "null",
+        videoTitle = quality,
         headers = headers,
     ) {
+        this.videoPageUrl = url
         this.uri = uri
     }
 
