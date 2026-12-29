@@ -13,6 +13,7 @@ sealed class AnimeExtension {
     abstract val versionCode: Long
     abstract val lang: String?
     abstract val isNsfw: Boolean
+    abstract val signatures: List<String>
 
     data class Loaded(
         override val name: String,
@@ -25,7 +26,7 @@ sealed class AnimeExtension {
         val sources: List<AnimeSource>,
         val pkgFactory: String?,
         val isShared: Boolean,
-        val signatures: List<String>,
+        override val signatures: List<String>,
     ) : AnimeExtension()
 
     data class NotLoaded(
@@ -35,7 +36,7 @@ sealed class AnimeExtension {
         override val versionCode: Long,
         override val isNsfw: Boolean,
         val isShared: Boolean,
-        val signatures: List<String>,
+        override val signatures: List<String>,
         val libVersion: Double? = null,
         val reason: Reason,
     ) : AnimeExtension() {

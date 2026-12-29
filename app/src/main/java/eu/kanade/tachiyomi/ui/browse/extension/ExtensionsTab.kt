@@ -14,6 +14,8 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import mihon.app.di.appGraph
+import mihon.core.navigation.AnimeExtensionsRoute
 import mihon.core.navigation.ExtensionDetailsRoute
 import mihon.core.navigation.ExtensionFilterRoute
 import mihon.core.navigation.ExtensionStoresRoute
@@ -83,8 +85,27 @@ fun extensionsTab(
                     }
                 },
                 onInstallExtension = extensionsViewModel::installExtension,
-                onOpenExtension = { navigator.push(ExtensionDetailsRoute(it.pkgName)) },
-                onTrustExtension = { extensionsViewModel.trustExtension(it) },
+                // SY -->
+                onOpenExtension = { ext ->
+                    val isAnime = context.appGraph.animeExtensionManager.extensions.value
+                        .any { it.pkgName == ext.pkgName }
+                    if (isAnime) {
+                        navigator.push(AnimeExtensionsRoute)
+                    } else {
+                        navigator.push(ExtensionDetailsRoute(ext.pkgName))
+                    }
+                },
+                onTrustExtension = { ext ->
+                    val isAnime = context.appGraph.animeExtensionManager.extensions.value
+                        .any { it.pkgName == ext.pkgName }
+                    val reason = ext.reason as? Extension.NotLoaded.Reason.Untrusted
+                    if (isAnime && reason != null) {
+                        context.appGraph.animeExtensionManager.trust(ext.pkgName, ext.versionCode, reason.signatureHash)
+                    } else {
+                        extensionsViewModel.trustExtension(ext)
+                    }
+                },
+                // SY <--
                 onUninstallExtension = { extensionsViewModel.uninstallExtension(it) },
                 onUpdateExtension = extensionsViewModel::updateExtension,
                 onRefresh = extensionsViewModel::findAvailableExtensions,

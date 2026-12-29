@@ -101,6 +101,39 @@ internal object AnimeExtensionLoader {
         }
     }
 
+    suspend fun loadExtensionFromPkgName(context: Context, pkgName: String): AnimeExtension? {
+        val privateFile = File(getPrivateExtensionDir(context), "$pkgName.$PRIVATE_EXTENSION_EXT")
+        val privatePkg = if (privateFile.isFile) {
+            if (privateFile.canWrite()) {
+                privateFile.setReadOnly()
+            }
+            context.packageManager.getPackageArchiveInfo(privateFile.absolutePath, PACKAGE_FLAGS)
+                ?.takeIf(::isPackageAnAnimeExtension)
+                ?.let { pkg ->
+                    pkg.applicationInfo?.fixBasePaths(privateFile.absolutePath)
+                    AnimeExtensionInfo(packageInfo = pkg, isShared = false)
+                }
+        } else {
+            null
+        }
+
+        val sharedPkg = try {
+            context.packageManager.getPackageInfo(pkgName, PACKAGE_FLAGS)
+                .takeIf(::isPackageAnAnimeExtension)
+                ?.let { pkg -> AnimeExtensionInfo(packageInfo = pkg, isShared = true) }
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+
+        val info = selectPackage(sharedPkg, privatePkg) ?: return null
+        return loadExtensionCatching(
+            context = context,
+            info = info,
+            trustExtension = context.appGraph.trustExtension,
+            stores = context.appGraph.extensionStoreRepository.getAll(),
+        )
+    }
+
     private suspend fun loadExtensionCatching(
         context: Context,
         info: AnimeExtensionInfo,

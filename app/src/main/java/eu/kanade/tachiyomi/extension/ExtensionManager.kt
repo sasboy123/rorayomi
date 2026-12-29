@@ -9,6 +9,7 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.api.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
@@ -70,6 +71,9 @@ class ExtensionManager(
     private val updateExtensionStores: UpdateExtensionStores,
     private val installer: ExtensionInstaller,
     private val extensionUpdateNotifier: ExtensionUpdateNotifier,
+    // SY -->
+    private val animeExtensionManager: AnimeExtensionManager,
+    // SY <--
 ) {
 
     private val initialized = CompletableDeferred<Unit>()
@@ -430,8 +434,17 @@ class ExtensionManager(
         override suspend fun onPackageUninstalled(pkgName: String) = loadMutex.withLock {
             ExtensionLoader.uninstallPrivateExtension(context, pkgName)
             unregisterExtension(pkgName)
+            // SY -->
+            animeExtensionManager.onPackageRemoved(pkgName)
+            // SY <--
             updatePendingUpdatesCount()
         }
+
+        // SY -->
+        override suspend fun onNonMangaPackageInstalled(context: Context, pkgName: String) {
+            animeExtensionManager.onPackageInstalled(pkgName)
+        }
+        // SY <--
     }
 
     /**

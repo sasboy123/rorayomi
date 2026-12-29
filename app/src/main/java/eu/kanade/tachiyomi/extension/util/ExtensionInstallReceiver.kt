@@ -98,7 +98,9 @@ internal class ExtensionInstallReceiver(
             ) {
                 is Extension.Loaded -> listener.onExtensionLoaded(extension)
                 is Extension.NotLoaded -> listener.onExtensionNotLoaded(extension)
-                null -> {}
+                // SY -->
+                null -> listener.onNonMangaPackageInstalled(event.context, event.pkgName)
+                // SY <--
             }
             is Event.Removed -> listener.onPackageUninstalled(event.pkgName)
         }
@@ -118,6 +120,10 @@ internal class ExtensionInstallReceiver(
         suspend fun onExtensionLoaded(extension: Extension.Loaded)
         suspend fun onExtensionNotLoaded(extension: Extension.NotLoaded)
         suspend fun onPackageUninstalled(pkgName: String)
+
+        // SY -->
+        suspend fun onNonMangaPackageInstalled(context: Context, pkgName: String) {}
+        // SY <--
     }
 
     private sealed interface Event {
