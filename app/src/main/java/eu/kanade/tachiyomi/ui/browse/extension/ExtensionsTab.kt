@@ -109,6 +109,9 @@ fun extensionsTab(
                 onUninstallExtension = { extensionsViewModel.uninstallExtension(it) },
                 onUpdateExtension = extensionsViewModel::updateExtension,
                 onRefresh = extensionsViewModel::findAvailableExtensions,
+                // SY -->
+                onSelectTypeFilter = extensionsViewModel::setTypeFilter,
+                // SY <--
             )
 
             privateExtensionToUninstall?.let { extension ->

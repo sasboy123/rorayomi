@@ -25,7 +25,7 @@ enum class MangaCover(val ratio: Float) {
         data: Any?,
         modifier: Modifier = Modifier,
         contentDescription: String = "",
-        shape: Shape = MaterialTheme.shapes.extraSmall,
+        shape: Shape = /* SY --> */ if (this == Book) MaterialTheme.shapes.medium else MaterialTheme.shapes.small /* SY <-- */,
         onClick: (() -> Unit)? = null,
     ) {
         AsyncImage(

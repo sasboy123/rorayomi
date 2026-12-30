@@ -17,6 +17,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -45,8 +47,10 @@ import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.ui.browse.extension.ExtensionTypeFilter
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionUiModel
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
+import eu.kanade.tachiyomi.ui.browse.extension.isAnimeExtension
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
@@ -90,6 +94,9 @@ fun ExtensionScreen(
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
+    // SY -->
+    onSelectTypeFilter: (ExtensionTypeFilter) -> Unit = {},
+    // SY <--
 ) {
     val navigator = LocalNavigator.current
 
@@ -101,22 +108,31 @@ fun ExtensionScreen(
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
             state.isEmpty -> {
-                val msg = if (!searchQuery.isNullOrEmpty()) {
-                    MR.strings.no_results_found
-                } else {
-                    MR.strings.empty_screen
-                }
-                EmptyScreen(
-                    stringRes = msg,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.extensionStores,
-                            icon = MaterialSymbols.Rounded.Settings,
-                            onClick = { navigator.push(ExtensionStoresRoute) },
+                // SY -->
+                Column(modifier = Modifier.padding(contentPadding)) {
+                    ExtensionTypeFilterRow(
+                        selected = state.typeFilter,
+                        onSelect = onSelectTypeFilter,
+                    )
+                    // SY <--
+                    val msg = if (!searchQuery.isNullOrEmpty()) {
+                        MR.strings.no_results_found
+                    } else {
+                        MR.strings.empty_screen
+                    }
+                    EmptyScreen(
+                        stringRes = msg,
+                        actions = listOf(
+                            EmptyScreenAction(
+                                stringRes = MR.strings.extensionStores,
+                                icon = MaterialSymbols.Rounded.Settings,
+                                onClick = { navigator.push(ExtensionStoresRoute) },
+                            ),
                         ),
-                    ),
-                )
+                    )
+                    // SY -->
+                }
+                // SY <--
             }
             else -> {
                 ExtensionContent(
@@ -131,6 +147,9 @@ fun ExtensionScreen(
                     onTrustExtension = onTrustExtension,
                     onOpenExtension = onOpenExtension,
                     onClickUpdateAll = onClickUpdateAll,
+                    // SY -->
+                    onSelectTypeFilter = onSelectTypeFilter,
+                    // SY <--
                 )
             }
         }
@@ -150,6 +169,9 @@ private fun ExtensionContent(
     onTrustExtension: (Extension.NotLoaded) -> Unit,
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
+    // SY -->
+    onSelectTypeFilter: (ExtensionTypeFilter) -> Unit,
+    // SY <--
 ) {
     val context = LocalContext.current
     var notLoadedState by remember { mutableStateOf<Extension.NotLoaded?>(null) }
@@ -158,6 +180,15 @@ private fun ExtensionContent(
     FastScrollLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
+        // SY -->
+        item(key = "extension-type-filter") {
+            ExtensionTypeFilterRow(
+                selected = state.typeFilter,
+                onSelect = onSelectTypeFilter,
+            )
+        }
+        // SY <--
+
         if (!installGranted && state.installer?.requiresSystemPermission == true) {
             item(key = "extension-permissions-warning") {
                 WarningBanner(
@@ -214,6 +245,9 @@ private fun ExtensionContent(
                 ExtensionItem(
                     modifier = Modifier.animateItem(),
                     item = item,
+                    // SY -->
+                    isAnime = isAnimeExtension(item.extension, state.animePkgNames),
+                    // SY <--
                     onClickItem = {
                         when (it) {
                             is Extension.Available -> onInstallExtension(it)
@@ -293,6 +327,9 @@ private fun ExtensionItem(
     onClickItemAction: (Extension) -> Unit,
     onClickItemSecondaryAction: (Extension) -> Unit,
     modifier: Modifier = Modifier,
+    // SY -->
+    isAnime: Boolean = false,
+    // SY <--
 ) {
     val (extension, installStep) = item
     val store = when (extension) {
@@ -321,6 +358,9 @@ private fun ExtensionItem(
             extension = extension,
             installStep = installStep,
             store = store,
+            // SY -->
+            isAnime = isAnime,
+            // SY <--
             modifier = Modifier.weight(1f),
         )
     }
@@ -332,6 +372,9 @@ private fun ExtensionItemContent(
     installStep: InstallStep,
     store: ExtensionStore?,
     modifier: Modifier = Modifier,
+    // SY -->
+    isAnime: Boolean = false,
+    // SY <--
 ) {
     Column(
         modifier = modifier.padding(start = MaterialTheme.padding.medium),
@@ -353,7 +396,13 @@ private fun ExtensionItemContent(
             )
         }
 
-        ExtensionItemMetadata(extension = extension, installStep = installStep)
+        ExtensionItemMetadata(
+            extension = extension,
+            installStep = installStep,
+            // SY -->
+            isAnime = isAnime,
+            // SY <--
+        )
     }
 }
 
@@ -397,6 +446,9 @@ private fun ExtensionItemMetadata(
     extension: Extension,
     installStep: InstallStep,
     modifier: Modifier = Modifier,
+    // SY -->
+    isAnime: Boolean = false,
+    // SY <--
 ) {
     FlowRow(
         modifier = modifier,
@@ -422,6 +474,9 @@ private fun ExtensionItemMetadata(
         }
 
         val notable = listOfNotNull(
+            // SY -->
+            if (isAnime) SYMR.strings.label_anime to MaterialTheme.colorScheme.primary else null,
+            // SY <--
             when (installStep) {
                 InstallStep.Pending -> MR.strings.ext_pending
                 InstallStep.Downloading -> MR.strings.ext_downloading
@@ -507,6 +562,43 @@ private fun ExtensionItemActions(
         }
     }
 }
+
+// SY -->
+@Composable
+private fun ExtensionTypeFilterRow(
+    selected: ExtensionTypeFilter,
+    onSelect: (ExtensionTypeFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = MaterialTheme.padding.medium,
+                vertical = 4.dp,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val options = listOf(
+            ExtensionTypeFilter.All to SYMR.strings.label_all,
+            ExtensionTypeFilter.Manga to SYMR.strings.label_manga,
+            ExtensionTypeFilter.Anime to SYMR.strings.label_anime,
+        )
+        options.forEach { (filter, labelRes) ->
+            FilterChip(
+                selected = selected == filter,
+                onClick = { onSelect(filter) },
+                label = { Text(text = stringResource(labelRes)) },
+                shape = MaterialTheme.shapes.small,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            )
+        }
+    }
+}
+// SY <--
 
 @Composable
 private fun ExtensionHeader(

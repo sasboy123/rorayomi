@@ -14,6 +14,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.extension.interactor.GetExtensionsByType
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -47,6 +48,9 @@ class ExtensionsViewModel(
     private val preferences: SourcePreferences,
     basePreferences: BasePreferences,
     private val extensionManager: ExtensionManager,
+    // SY -->
+    private val animeExtensionManager: AnimeExtensionManager,
+    // SY <--
     private val getExtensions: GetExtensionsByType,
     private val context: Context,
 ) : ViewModel() {
@@ -61,6 +65,15 @@ class ExtensionsViewModel(
     val updatesCount = preferences.extensionUpdatesCount.changes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
 
+    // SY -->
+    val typeFilter: StateFlow<ExtensionTypeFilter>
+        field = MutableStateFlow(ExtensionTypeFilter.All)
+
+    private val animePkgNames = animeExtensionManager.extensions
+        .map { exts -> exts.mapTo(hashSetOf()) { it.pkgName } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptySet())
+    // SY <--
+
     private val isRefreshing = MutableStateFlow(false)
 
     private fun extensionMapper(map: Map<String, InstallStep>): (Extension) -> ExtensionUiModel.Item = {
@@ -73,27 +86,44 @@ class ExtensionsViewModel(
             // No query is the common case on every open, so don't delay it
             .debounce { if (it.isNullOrEmpty()) Duration.ZERO else 0.25.seconds }
             .map { searchQueryPredicate(it ?: "") },
+        // SY -->
+        typeFilter,
+        animePkgNames,
+        // SY <--
         currentDownloads,
         getExtensions.subscribe(),
-    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded) ->
+    ) { predicate, /* SY --> */ activeType, activeAnimePkgs, /* SY <-- */ downloads, (_updates, _loaded, _available, _notLoaded) ->
+        // SY -->
+        val combinedPredicate: (Extension) -> Boolean = { ext ->
+            if (!predicate(ext)) {
+                false
+            } else {
+                when (activeType) {
+                    ExtensionTypeFilter.All -> true
+                    ExtensionTypeFilter.Manga -> !isAnimeExtension(ext, activeAnimePkgs)
+                    ExtensionTypeFilter.Anime -> isAnimeExtension(ext, activeAnimePkgs)
+                }
+            }
+        }
+        // SY <--
         buildMap {
-            val updates = _updates.filter(predicate).map(extensionMapper(downloads))
+            val updates = _updates.filter(/* SY --> */ combinedPredicate /* SY <-- */).map(extensionMapper(downloads))
             if (updates.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending), updates)
             }
 
-            val notLoaded = _notLoaded.filter(predicate).map(extensionMapper(downloads))
+            val notLoaded = _notLoaded.filter(/* SY --> */ combinedPredicate /* SY <-- */).map(extensionMapper(downloads))
             if (notLoaded.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_not_loaded), notLoaded)
             }
 
-            val loaded = _loaded.filter(predicate).map(extensionMapper(downloads))
+            val loaded = _loaded.filter(/* SY --> */ combinedPredicate /* SY <-- */).map(extensionMapper(downloads))
             if (loaded.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_installed), loaded)
             }
 
             val languagesWithExtensions = _available
-                .filter(predicate)
+                .filter(/* SY --> */ combinedPredicate /* SY <-- */)
                 .groupBy { it.lang }
                 .toSortedMap(LocaleHelper.comparator)
                 .map { (lang, exts) ->
@@ -122,6 +152,10 @@ class ExtensionsViewModel(
             updates = updates,
             installer = installer,
             searchQuery = searchQuery,
+            // SY -->
+            typeFilter = typeFilter.value,
+            animePkgNames = animePkgNames.value,
+            // SY <--
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
@@ -164,6 +198,12 @@ class ExtensionsViewModel(
     fun search(query: String?) {
         searchQuery.update { query }
     }
+
+    // SY -->
+    fun setTypeFilter(filter: ExtensionTypeFilter) {
+        typeFilter.update { filter }
+    }
+    // SY <--
 
     fun updateAllExtensions() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -236,10 +276,36 @@ class ExtensionsViewModel(
         val updates: Int = 0,
         val installer: BasePreferences.ExtensionInstaller? = null,
         val searchQuery: String? = null,
+        // SY -->
+        val typeFilter: ExtensionTypeFilter = ExtensionTypeFilter.All,
+        val animePkgNames: Set<String> = emptySet(),
+        // SY <--
     ) {
         val isEmpty = items.isEmpty()
     }
 }
+
+// SY -->
+enum class ExtensionTypeFilter {
+    All,
+    Manga,
+    Anime,
+}
+
+internal fun isAnimeExtension(extension: Extension, animePkgNames: Set<String>): Boolean {
+    if (extension.pkgName in animePkgNames) return true
+    if (extension.pkgName.contains(".animeextension.") ||
+        extension.pkgName.startsWith("eu.kanade.tachiyomi.animeextension")
+    ) {
+        return true
+    }
+    val storeUrl = when (extension) {
+        is Extension.Available -> extension.store.indexUrl
+        is Extension.Installed -> extension.store?.indexUrl
+    }
+    return storeUrl?.contains("anime", ignoreCase = true) == true
+}
+// SY <--
 
 typealias ItemGroups = Map<ExtensionUiModel.Header, List<ExtensionUiModel.Item>>
 

@@ -708,6 +708,7 @@ When this option is disabled, the gestures still work the same way, but those in
 
     <!-- Rorayomi UI -->
     <string name="theme_rorayomi">Rorayomi</string>
+    <string name="label_all">All</string>
     <string name="label_manga">Manga</string>
     <string name="label_anime">Anime</string>
 </resources>

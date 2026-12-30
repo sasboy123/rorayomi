@@ -46,8 +46,8 @@ import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
 object CommonMangaItemDefaults {
-    val GridHorizontalSpacer = 4.dp
-    val GridVerticalSpacer = 4.dp
+    val GridHorizontalSpacer = /* SY --> */ 8.dp /* SY <-- */
+    val GridVerticalSpacer = /* SY --> */ 8.dp /* SY <-- */
 
     @Suppress("ConstPropertyName")
     const val BrowseFavoriteCoverAlpha = 0.34f
@@ -127,7 +127,7 @@ private fun BoxScope.CoverTextOverlay(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+            .clip(RoundedCornerShape(bottomStart = /* SY --> */ 14.dp /* SY <-- */, bottomEnd = /* SY --> */ 14.dp /* SY <-- */))
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
@@ -298,7 +298,7 @@ private fun GridItemSelectable(
 ) {
     Box(
         modifier = modifier
-            .clip(MaterialTheme.shapes.small)
+            .clip(/* SY --> */ MaterialTheme.shapes.medium /* SY <-- */)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
