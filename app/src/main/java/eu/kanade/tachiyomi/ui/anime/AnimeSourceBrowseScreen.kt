@@ -72,7 +72,10 @@ import coil3.compose.AsyncImage
 import eu.kanade.presentation.theme.RorayomiSpacing
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
@@ -124,9 +127,7 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
     var searchQuery by remember { mutableStateOf("") }
 
     var popularItems by remember { mutableStateOf<List<SAnime>>(emptyList()) }
-    var popularHasNextPage by remember { mutableStateOf(false) }
     var latestItems by remember { mutableStateOf<List<SAnime>>(emptyList()) }
-    var latestHasNextPage by remember { mutableStateOf(false) }
     var heroDetails by remember { mutableStateOf<SAnime?>(null) }
     var isHomeLoading by remember { mutableStateOf(false) }
     var homeError by remember { mutableStateOf<String?>(null) }
@@ -136,6 +137,7 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
     var gridHasNextPage by remember { mutableStateOf(false) }
     var isGridLoading by remember { mutableStateOf(false) }
     var gridError by remember { mutableStateOf<String?>(null) }
+    var gridLoadJob by remember { mutableStateOf<Job?>(null) }
 
     fun openDetail(anime: SAnime) {
         if (source == null) return
@@ -168,13 +170,11 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
             try {
                 val pop = withContext(Dispatchers.IO) { source.getPopularAnime(1) }
                 popularItems = pop.animes.distinctBy { it.url }
-                popularHasNextPage = pop.hasNextPage
                 if (source.supportsLatest) {
                     val lat = runCatching {
                         withContext(Dispatchers.IO) { source.getLatestUpdates(1) }
                     }.getOrNull()
                     latestItems = lat?.animes?.distinctBy { it.url }.orEmpty()
-                    latestHasNextPage = lat?.hasNextPage ?: false
                 }
                 val top = popularItems.firstOrNull()
                 if (top != null) {
@@ -192,7 +192,12 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
 
     fun loadGrid(targetPage: Int, append: Boolean, modeOverride: AnimeBrowseMode = gridMode) {
         if (source == null) return
-        scope.launch {
+        if (append && isGridLoading) return
+        if (!append) {
+            gridLoadJob?.cancel()
+        }
+        gridLoadJob = scope.launch {
+            val myJob = currentCoroutineContext()[Job]
             isGridLoading = true
             gridError = null
             try {
@@ -203,17 +208,26 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
                         AnimeBrowseMode.Search -> source.getSearchAnime(targetPage, searchQuery, source.getFilterList())
                     }
                 }
-                gridItems = if (append) {
-                    (gridItems + result.animes).distinctBy { it.url }
+                if (append) {
+                    val merged = (gridItems + result.animes).distinctBy { it.url }
+                    val addedNew = merged.size > gridItems.size
+                    gridItems = merged
+                    gridPage = targetPage
+                    // Stop auto-paging if a stateful source (e.g. Livewire cursor) returns duplicates only.
+                    gridHasNextPage = result.hasNextPage && addedNew
                 } else {
-                    result.animes
+                    gridItems = result.animes.distinctBy { it.url }
+                    gridPage = targetPage
+                    gridHasNextPage = result.hasNextPage
                 }
-                gridPage = targetPage
-                gridHasNextPage = result.hasNextPage
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 gridError = e.message ?: e::class.simpleName
             } finally {
-                isGridLoading = false
+                if (gridLoadJob === myJob) {
+                    isGridLoading = false
+                }
             }
         }
     }
@@ -223,26 +237,24 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
         showGrid = true
         when (mode) {
             AnimeBrowseMode.Popular -> {
-                if (popularItems.isNotEmpty()) {
-                    gridItems = popularItems
-                    gridPage = 1
-                    gridHasNextPage = popularHasNextPage
-                    gridError = null
-                } else {
-                    loadGrid(targetPage = 1, append = false, modeOverride = mode)
-                }
+                gridItems = popularItems
+                gridPage = 1
+                // Always re-fetch page 1 so stateful sources (e.g. AniZone Livewire) reset their cursor.
+                gridHasNextPage = false
+                gridError = null
+                loadGrid(targetPage = 1, append = false, modeOverride = mode)
             }
             AnimeBrowseMode.Latest -> {
-                if (latestItems.isNotEmpty()) {
-                    gridItems = latestItems
-                    gridPage = 1
-                    gridHasNextPage = latestHasNextPage
-                    gridError = null
-                } else {
-                    loadGrid(targetPage = 1, append = false, modeOverride = mode)
-                }
+                gridItems = latestItems
+                gridPage = 1
+                gridHasNextPage = false
+                gridError = null
+                loadGrid(targetPage = 1, append = false, modeOverride = mode)
             }
             AnimeBrowseMode.Search -> {
+                gridLoadJob?.cancel()
+                gridLoadJob = null
+                isGridLoading = false
                 gridItems = emptyList()
                 gridPage = 1
                 gridHasNextPage = false
@@ -300,8 +312,12 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
                 if (selected != AnimeBrowseMode.Search) {
                     loadGrid(targetPage = 1, append = false, modeOverride = selected)
                 } else {
+                    gridLoadJob?.cancel()
+                    gridLoadJob = null
+                    isGridLoading = false
                     gridItems = emptyList()
                     gridHasNextPage = false
+                    gridError = null
                 }
             },
             onSearchQueryChange = { searchQuery = it },
@@ -893,6 +909,10 @@ private fun AnimeSourceGridView(
     onClickAnime: (SAnime) -> Unit,
 ) {
     val gridState = rememberLazyGridState()
+    LaunchedEffect(mode) {
+        gridState.scrollToItem(0)
+    }
+
     val shouldLoadMore by remember {
         derivedStateOf {
             val total = gridState.layoutInfo.totalItemsCount
@@ -901,8 +921,9 @@ private fun AnimeSourceGridView(
         }
     }
 
-    LaunchedEffect(shouldLoadMore, hasNextPage, isLoading) {
-        if (shouldLoadMore && hasNextPage && !isLoading) {
+    // Do not key on isLoading, otherwise finishing with 0 new items or an error loops forever.
+    LaunchedEffect(shouldLoadMore, hasNextPage, items.size, errorMessage) {
+        if (shouldLoadMore && hasNextPage && !isLoading && errorMessage == null) {
             onLoadNextPage()
         }
     }
@@ -1077,6 +1098,19 @@ private fun AnimeSourceGridView(
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        }
+                    }
+                } else if (errorMessage != null && items.isNotEmpty() && hasNextPage) {
+                    item(span = { GridItemSpan(3) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(RorayomiSpacing.sm),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TextButton(onClick = onLoadNextPage) {
+                                Text("Retry loading more")
+                            }
                         }
                     }
                 }
