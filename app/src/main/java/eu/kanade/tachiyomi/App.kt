@@ -76,6 +76,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import logcat.LogcatLogger
 import mihon.app.di.AppGraph
@@ -85,6 +86,7 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.GraphProvider
 import mihon.core.migration.Migration
 import mihon.core.migration.Migrator
+import mihon.domain.extension.repository.ExtensionStoreRepository
 import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
@@ -128,6 +130,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     // SY <--
 
     @Inject private lateinit var extensionManager: Lazy<ExtensionManager>
+
+    // SY -->
+    @Inject private lateinit var extensionStoreRepository: Lazy<ExtensionStoreRepository>
+    // SY <--
 
     @Inject private lateinit var networkHelper: Lazy<NetworkHelper>
 
@@ -254,7 +260,61 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         // SY <--
 
         initializeMigrator()
+
+        // SY -->
+        seedDefaultExtensionStores()
+        // SY <--
     }
+
+    // SY -->
+    private fun seedDefaultExtensionStores() {
+        val seededPref = preferenceStore.getBoolean(Preference.appStateKey("pref_default_extension_stores_seeded_v1"), false)
+        if (seededPref.get()) return
+        scope.launch(Dispatchers.IO) {
+            val repository = extensionStoreRepository.value
+            val existingUrls = runCatching { repository.getAll().map { it.indexUrl }.toSet() }
+                .getOrElse { e ->
+                    logcat(LogPriority.WARN, e) { "Failed to read existing extension stores" }
+                    return@launch
+                }
+
+            val defaults = listOf(
+                DEFAULT_MANGA_EXTENSION_STORE_URL to setOf(
+                    DEFAULT_MANGA_EXTENSION_STORE_URL,
+                    "https://github.com/keiyoushi/extensions/raw/repo/index.pb",
+                    "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
+                ),
+                DEFAULT_ANIME_EXTENSION_STORE_URL to setOf(
+                    DEFAULT_ANIME_EXTENSION_STORE_URL,
+                    "https://github.com/yuzono/anime-repo/raw/repo/index.pb",
+                    "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.pb",
+                ),
+            )
+
+            var addedAny = false
+            var allPresent = true
+            for ((url, aliases) in defaults) {
+                if (existingUrls.any { it in aliases }) continue
+                val result = repository.insert(url)
+                if (result.isSuccess) {
+                    addedAny = true
+                } else {
+                    allPresent = false
+                    logcat(LogPriority.WARN, result.exceptionOrNull()) {
+                        "Failed to pre-seed extension store $url"
+                    }
+                }
+            }
+
+            if (allPresent) {
+                seededPref.set(true)
+            }
+            if (addedAny) {
+                runCatching { extensionManager.value.findAvailableExtensions() }
+            }
+        }
+    }
+    // SY <--
 
     private fun initializeMigrator() {
         // SY -->
@@ -460,3 +520,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 }
 
 private const val ACTION_DISABLE_INCOGNITO_MODE = "tachi.action.DISABLE_INCOGNITO_MODE"
+
+// SY -->
+private const val DEFAULT_MANGA_EXTENSION_STORE_URL =
+    "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
+private const val DEFAULT_ANIME_EXTENSION_STORE_URL =
+    "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json"
+// SY <--
