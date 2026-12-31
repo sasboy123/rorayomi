@@ -35,8 +35,15 @@ android {
     defaultConfig {
         applicationId = "eu.kanade.tachiyomi.sy"
 
-        versionCode = 86
-        versionName = "1.13.2"
+        // SY -->
+        versionCode = providers.gradleProperty("ciVersionCode")
+            .map(String::toInt)
+            .orElse(87)
+            .get()
+        versionName = providers.gradleProperty("ciVersionName")
+            .orElse("1.13.2")
+            .get()
+        // SY <--
 
         buildConfigField("String", "UPSTREAM_VERSION", """"0.21.3"""")
 
@@ -438,7 +445,7 @@ androidComponents {
         variant.buildConfigField("String", "COMMIT_SHA", latestCommitSha.map { "\"$it\"" })
         variant.buildConfigField("String", "BUILD_TIME", buildTime.map { "\"$it\"" })
 
-        if (isUnstableBuild) {
+        if (isUnstableBuild /* SY --> */ && !providers.gradleProperty("ciVersionName").isPresent /* SY <-- */) {
             variant.outputs.forEach { output ->
                 val versionName = output.versionName.get()
                 output.versionName.set(latestCommitCount.map { "$versionName-$it" })

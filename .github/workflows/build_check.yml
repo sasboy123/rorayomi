@@ -54,8 +54,28 @@ jobs:
       - name: Set up gradle
         uses: gradle/actions/setup-gradle@v5
 
+      # SY -->
+      - name: Restore persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "${DEBUG_KEYSTORE_B64}" ]; then
+            mkdir -p "${HOME}/.android"
+            printf '%s' "${DEBUG_KEYSTORE_B64}" | base64 -d > "${HOME}/.android/debug.keystore"
+            echo "Restored persistent debug keystore to ~/.android/debug.keystore"
+          else
+            echo "::warning::DEBUG_KEYSTORE_B64 secret is not set; Gradle will generate an ephemeral debug keystore."
+          fi
+      # SY <--
+
       - name: Build app
-        run: ./gradlew spotlessCheck assembleDebug --continue
+        # SY -->
+        run: |
+          VERSION_CODE=$((86 + ${{ github.run_number }}))
+          VERSION_NAME="${{ github.run_number }}"
+          echo "Building versionCode=${VERSION_CODE}, versionName=${VERSION_NAME}"
+          ./gradlew spotlessCheck assembleDebug --continue -PciVersionCode="${VERSION_CODE}" -PciVersionName="${VERSION_NAME}"
+        # SY <--
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
