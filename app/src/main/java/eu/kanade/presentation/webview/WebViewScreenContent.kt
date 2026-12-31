@@ -7,6 +7,7 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import logcat.LogPriority
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.Block
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.TabClose
 import tachiyomi.core.common.util.system.logcat
@@ -104,6 +107,10 @@ fun WebViewScreenContent(
     var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
     var isActive by remember { mutableStateOf(true) }
+    // SY -->
+    var adBlockEnabled by remember { mutableStateOf(true) }
+    var blockedCount by remember { mutableIntStateOf(0) }
+    // SY <--
 
     DisposableEffect(Unit) {
         onDispose { isActive = false }
@@ -119,15 +126,38 @@ fun WebViewScreenContent(
                     currentUrl = it
                     onUrlChange(it)
                 }
+                // SY -->
+                if (adBlockEnabled) {
+                    view.evaluateJavascript(WebViewAdBlocker.cosmeticJs(), null)
+                }
+                // SY <--
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
+                // SY -->
+                if (adBlockEnabled) {
+                    view.evaluateJavascript(WebViewAdBlocker.cosmeticJs(), null)
+                }
+                // SY <--
                 scope.launch {
                     val html = view.getHtml()
                     showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
                 }
             }
+
+            // SY -->
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                if (adBlockEnabled && WebViewAdBlocker.shouldBlock(request?.url)) {
+                    scope.launch { blockedCount++ }
+                    return WebViewAdBlocker.emptyResponse()
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+            // SY <--
 
             override fun doUpdateVisitedHistory(
                 view: WebView,
@@ -149,6 +179,16 @@ fun WebViewScreenContent(
 
                 // Ignore intents urls
                 if (url.startsWith("intent://")) return true
+
+                // SY -->
+                if (adBlockEnabled && WebViewAdBlocker.shouldBlock(request.url)) {
+                    blockedCount++
+                    if (windowStack.size > 1 && view == currentWindow.webView && view?.url.isNullOrBlank()) {
+                        windowStack.removeAt(windowStack.lastIndex)
+                    }
+                    return true
+                }
+                // SY <--
 
                 // Only send source headers to the source itself
                 if (request.url.host != headersHost) return false
@@ -276,6 +316,36 @@ fun WebViewScreenContent(
                                         },
                                         enabled = navigator.canGoForward,
                                     ),
+                                    // SY -->
+                                    AppBar.Action(
+                                        title = if (adBlockEnabled) {
+                                            "AdBlock ON ($blockedCount)"
+                                        } else {
+                                            "AdBlock OFF"
+                                        },
+                                        icon = MaterialSymbols.Rounded.Block,
+                                        iconTint = if (adBlockEnabled) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        onClick = {
+                                            adBlockEnabled = !adBlockEnabled
+                                            navigator.reload()
+                                        },
+                                    ),
+                                    AppBar.OverflowAction(
+                                        title = if (adBlockEnabled) {
+                                            "Disable AdBlock ($blockedCount blocked)"
+                                        } else {
+                                            "Enable AdBlock"
+                                        },
+                                        onClick = {
+                                            adBlockEnabled = !adBlockEnabled
+                                            navigator.reload()
+                                        },
+                                    ),
+                                    // SY <--
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.action_webview_refresh),
                                         onClick = { navigator.reload() },
