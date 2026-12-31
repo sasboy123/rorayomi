@@ -19,6 +19,7 @@ default = []
 bindgen-cli = ["uniffi/cli"]
 
 [dependencies]
+adblock.workspace = true
 rorayomi-download-engine = { path = "../download-engine" }
 thiserror.workspace = true
 tokio.workspace = true

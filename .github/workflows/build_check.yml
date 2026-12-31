@@ -40,9 +40,11 @@ jobs:
         run: |
           ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865"
 
-      - name: Test Rust download engine
+      - name: Test Rust download and adblock engines
         working-directory: rust-core
-        run: cargo test -p rorayomi-download-engine
+        run: |
+          cargo test -p rorayomi-download-engine
+          cargo test -p rorayomi-download-ffi --lib
 
       - name: Build Rust Android libraries and UniFFI bindings
         run: |

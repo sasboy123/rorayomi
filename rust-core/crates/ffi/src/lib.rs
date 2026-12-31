@@ -7,6 +7,9 @@ use thiserror::Error;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
 
+mod adblock_engine;
+pub use adblock_engine::AdblockEngineHandle;
+
 uniffi::setup_scaffolding!();
 
 #[derive(Debug, Error, uniffi::Error)]
