@@ -77,11 +77,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.WebViewRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Add
 import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import java.io.File
 import kotlin.math.floor
@@ -646,6 +648,37 @@ fun AnimeDetailScreen(
                         tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
+                }
+            }
+
+            if (source is AnimeHttpSource) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xAA0F1117),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .padding(horizontal = RorayomiSpacing.lg, vertical = RorayomiSpacing.sm)
+                        .size(38.dp)
+                        .align(Alignment.TopEnd),
+                    onClick = {
+                        navigator.push(
+                            WebViewRoute(
+                                url = source.getAnimeUrl(anime),
+                                initialTitle = anime.title,
+                                sourceId = source.id,
+                            ),
+                        )
+                    },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Public,
+                            contentDescription = "Open in WebView",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
         }

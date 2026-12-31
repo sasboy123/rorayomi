@@ -37,14 +37,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.theme.RorayomiSpacing
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import mihon.app.di.appGraph
 import mihon.core.navigation.AnimeExtensionsRoute
 import mihon.core.navigation.AnimeSourceBrowseRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.WebViewRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Explore
+import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.i18n.sy.SYMR
@@ -300,11 +303,37 @@ fun AnimeTab() {
                                                         color = MaterialTheme.colorScheme.onSurface,
                                                     )
                                                 }
-                                                Text(
-                                                    text = source.lang.uppercase(),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(RorayomiSpacing.sm),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    if (source is AnimeHttpSource) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                navigator.push(
+                                                                    WebViewRoute(
+                                                                        url = source.baseUrl,
+                                                                        initialTitle = source.name,
+                                                                        sourceId = source.id,
+                                                                    ),
+                                                                )
+                                                            },
+                                                            modifier = Modifier.size(32.dp),
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MaterialSymbols.Rounded.Public,
+                                                                contentDescription = "Open in WebView",
+                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                modifier = Modifier.size(18.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = source.lang.uppercase(),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
                                         }
                                     }

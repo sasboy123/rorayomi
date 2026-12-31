@@ -11,6 +11,8 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.openInBrowser
@@ -30,6 +32,9 @@ import tachiyomi.domain.source.service.SourceManager
 class WebViewViewModel(
     @Assisted val sourceId: Long?,
     private val sourceManager: SourceManager,
+    // SY -->
+    private val animeExtensionManager: AnimeExtensionManager,
+    // SY <--
     private val network: NetworkHelper,
 ) : ViewModel() {
 
@@ -47,8 +52,17 @@ class WebViewViewModel(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val source = sourceId?.let { sourceManager.get(it) as? HttpSource }
+            // SY -->
+            val animeSource = if (source == null) {
+                sourceId?.let { animeExtensionManager.getSource(it) as? AnimeHttpSource }
+            } else {
+                null
+            }
+            // SY <--
             headers.value = try {
-                source?.headers?.toWebViewHeaders().orEmpty()
+                // SY -->
+                (source?.headers ?: animeSource?.headers)?.toWebViewHeaders().orEmpty()
+                // SY <--
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to build headers" }
                 emptyMap()

@@ -72,6 +72,7 @@ import coil3.compose.AsyncImage
 import eu.kanade.presentation.theme.RorayomiSpacing
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -81,6 +82,7 @@ import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import mihon.core.navigation.AnimeDetailRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.WebViewRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
@@ -89,6 +91,7 @@ import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 
@@ -296,6 +299,20 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
         return
     }
 
+    val openWebView: (() -> Unit)? = if (source is AnimeHttpSource) {
+        {
+            navigator.push(
+                WebViewRoute(
+                    url = source.baseUrl,
+                    initialTitle = source.name,
+                    sourceId = source.id,
+                ),
+            )
+        }
+    } else {
+        null
+    }
+
     if (showGrid) {
         AnimeSourceGridView(
             sourceName = source.name,
@@ -331,6 +348,7 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
                 }
             },
             onClickAnime = ::openDetail,
+            onOpenWebView = openWebView,
         )
         return
     }
@@ -506,11 +524,20 @@ fun AnimeSourceBrowseScreen(sourceId: Long) {
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
-            OverlayIconButton(
-                onClick = { openGridMode(AnimeBrowseMode.Search) },
-                icon = MaterialSymbols.Rounded.Search,
-                contentDescription = "Search",
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                openWebView?.let { open ->
+                    OverlayIconButton(
+                        onClick = open,
+                        icon = MaterialSymbols.Rounded.Public,
+                        contentDescription = "Open in WebView",
+                    )
+                }
+                OverlayIconButton(
+                    onClick = { openGridMode(AnimeBrowseMode.Search) },
+                    icon = MaterialSymbols.Rounded.Search,
+                    contentDescription = "Search",
+                )
+            }
         }
 
         // Bottom-right floating Filter / Browse FAB matching the reference layout
@@ -907,6 +934,7 @@ private fun AnimeSourceGridView(
     onSubmitSearch: () -> Unit,
     onLoadNextPage: () -> Unit,
     onClickAnime: (SAnime) -> Unit,
+    onOpenWebView: (() -> Unit)? = null,
 ) {
     val gridState = rememberLazyGridState()
     LaunchedEffect(mode) {
@@ -1011,6 +1039,15 @@ private fun AnimeSourceGridView(
                     contentDescription = "Search",
                     tint = MaterialTheme.colorScheme.primary,
                 )
+            }
+            onOpenWebView?.let { open ->
+                IconButton(onClick = open) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Public,
+                        contentDescription = "Open in WebView",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
             }
         }
 
