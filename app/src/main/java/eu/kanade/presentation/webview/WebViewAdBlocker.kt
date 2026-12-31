@@ -1,19 +1,51 @@
 package eu.kanade.presentation.webview
 
+import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceResponse
+import androidx.core.content.edit
+import eu.kanade.tachiyomi.network.GET
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import mihon.app.di.appGraph
+import mihon.core.downloadrs.RustAdblockClient
+import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * SY-specific file
- * Built-in EasyList / uBlock-style request, popup, and cosmetic ad blocker for Android WebView.
- * Android WebView does not support browser WebExtensions (such as uBlock Origin directly), so
- * this provides lightweight in-process filtering that preserves Cloudflare challenges and media streams.
+ * WebView ad, tracker, popup, and cosmetic blocker powered by Brave's `adblock-rust` engine
+ * over UniFFI (parsing EasyList, EasyPrivacy, and uBlock Origin filter lists), with a
+ * built-in fallback ruleset before lists finish downloading or when offline.
  */
 object WebViewAdBlocker {
 
+    private const val PREFS_NAME = "webview_adblock_prefs"
+    private const val KEY_ALLOWLISTED_HOSTS = "allowlisted_hosts"
+    private val REFRESH_INTERVAL_MS = TimeUnit.DAYS.toMillis(7)
+
+    val DEFAULT_FILTER_LIST_URLS = listOf(
+        "https://easylist.to/easylist/easylist.txt",
+        "https://easylist.to/easylist/easyprivacy.txt",
+        "https://ublockorigin.github.io/uAssets/filters/filters.min.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt",
+    )
+
     private val EMPTY_BYTES = ByteArray(0)
+    private val refreshLock = Mutex()
+
+    @Volatile
+    private var allowlistedHosts: Set<String> = emptySet()
+
+    @Volatile
+    private var prefsLoaded = false
 
     private val ALLOWED_CHALLENGE_HOSTS = setOf(
         "challenges.cloudflare.com",
@@ -25,8 +57,7 @@ object WebViewAdBlocker {
         "www.gstatic.com",
     )
 
-    private val BLOCKED_HOST_SUFFIXES = setOf(
-        // Major ad & tracking networks
+    private val FALLBACK_BLOCKED_HOST_SUFFIXES = setOf(
         "doubleclick.net",
         "googlesyndication.com",
         "googleadservices.com",
@@ -66,7 +97,6 @@ object WebViewAdBlocker {
         "statcounter.com",
         "onesignal.com",
         "pushwoosh.com",
-        // Anime / streaming popup & redirect networks
         "popads.net",
         "popcash.net",
         "propellerads.com",
@@ -142,7 +172,7 @@ object WebViewAdBlocker {
         ".srt",
     )
 
-    private val BLOCKED_URL_PATTERNS = listOf(
+    private val FALLBACK_URL_PATTERNS = listOf(
         "/pagead/",
         "/ads/js/",
         "/adserver",
@@ -158,69 +188,109 @@ object WebViewAdBlocker {
         "topcreativeformat",
     )
 
-    private val COSMETIC_AND_POPUP_JS = """
-        (function() {
-            if (window.__rorayomiAdBlockApplied) return;
-            window.__rorayomiAdBlockApplied = true;
-            try {
-                var style = document.createElement('style');
-                style.id = '__rorayomi_adblock_css';
-                style.textContent = [
-                    'ins.adsbygoogle',
-                    '[id^="div-gpt-ad"]',
-                    '[id^="google_ads_"]',
-                    '[data-ad-slot]',
-                    '[data-ad-client]',
-                    '.adsbygoogle',
-                    '.ad-banner',
-                    '.ad-container',
-                    '.ad-wrapper',
-                    '.adsbox',
-                    '.ad-overlay',
-                    '.popunder',
-                    'iframe[src*="doubleclick.net"]',
-                    'iframe[src*="googlesyndication.com"]',
-                    'iframe[src*="exoclick.com"]',
-                    'iframe[src*="exosrv.com"]',
-                    'iframe[src*="magsrv.com"]',
-                    'iframe[src*="juicyads.com"]',
-                    'iframe[src*="trafficjunky"]',
-                    'iframe[src*="highperformanceformat"]',
-                    'iframe[src*="adsterra"]'
-                ].join(',') + '{ display:none !important; visibility:hidden !important; pointer-events:none !important; height:0 !important; width:0 !important; }';
-                (document.head || document.documentElement).appendChild(style);
-            } catch (e) {}
-            try {
-                var origOpen = window.open;
-                var blockedHints = ${jsBlockedHintsArray()};
-                window.open = function(url) {
-                    if (typeof url === 'string' && url.length > 0) {
-                        var lower = url.toLowerCase();
-                        for (var i = 0; i < blockedHints.length; i++) {
-                            if (lower.indexOf(blockedHints[i]) !== -1) {
-                                return null;
-                            }
-                        }
-                    }
-                    return origOpen ? origOpen.apply(window, arguments) : null;
-                };
-            } catch (e) {}
-        })();
-    """.trimIndent()
+    private val FALLBACK_COSMETIC_CSS = listOf(
+        "ins.adsbygoogle",
+        "[id^=\"div-gpt-ad\"]",
+        "[id^=\"google_ads_\"]",
+        "[data-ad-slot]",
+        "[data-ad-client]",
+        ".adsbygoogle",
+        ".ad-banner",
+        ".ad-container",
+        ".ad-wrapper",
+        ".adsbox",
+        ".ad-overlay",
+        ".popunder",
+        "iframe[src*=\"doubleclick.net\"]",
+        "iframe[src*=\"googlesyndication.com\"]",
+        "iframe[src*=\"exoclick.com\"]",
+        "iframe[src*=\"exosrv.com\"]",
+        "iframe[src*=\"magsrv.com\"]",
+        "iframe[src*=\"juicyads.com\"]",
+        "iframe[src*=\"trafficjunky\"]",
+        "iframe[src*=\"highperformanceformat\"]",
+        "iframe[src*=\"adsterra\"]",
+    ).joinToString(",") +
+        "{display:none!important;visibility:hidden!important;pointer-events:none!important;height:0!important;width:0!important;}"
 
-    private fun jsBlockedHintsArray(): String {
-        val hints = listOf(
-            "popads", "popcash", "propellerads", "monetag", "adsterra",
-            "effectivegatecpm", "highperformanceformat", "highrevenuegate",
-            "profitablecpmrate", "exoclick", "exdynsrv", "juicyads",
-            "trafficjunky", "trafficstars", "clickadu", "hilltopads",
-            "adcash", "admaven", "ad-maven", "doubleclick", "bet365",
-            "1xbet", "melbet", "onclkds", "onclick", "dolohen",
-        )
-        return hints.joinToString(prefix = "[", postfix = "]") { "'$it'" }
+    private val POPUP_HINTS = listOf(
+        "popads", "popcash", "propellerads", "monetag", "adsterra",
+        "effectivegatecpm", "highperformanceformat", "highrevenuegate",
+        "profitablecpmrate", "exoclick", "exdynsrv", "juicyads",
+        "trafficjunky", "trafficstars", "clickadu", "hilltopads",
+        "adcash", "admaven", "ad-maven", "doubleclick", "bet365",
+        "1xbet", "melbet", "onclkds", "onclick", "dolohen",
+    )
+
+    fun ensurePrefsLoaded(context: Context) {
+        if (prefsLoaded) return
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        allowlistedHosts = prefs.getStringSet(KEY_ALLOWLISTED_HOSTS, emptySet()).orEmpty().toSet()
+        prefsLoaded = true
     }
 
-    fun shouldBlock(uri: Uri?): Boolean {
+    fun isHostAllowlisted(host: String?): Boolean {
+        val normalized = host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+        return normalized in allowlistedHosts
+    }
+
+    fun setHostAllowlisted(context: Context, host: String?, allowlisted: Boolean) {
+        val normalized = host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return
+        ensurePrefsLoaded(context)
+        val updated = if (allowlisted) {
+            allowlistedHosts + normalized
+        } else {
+            allowlistedHosts - normalized
+        }
+        allowlistedHosts = updated
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putStringSet(KEY_ALLOWLISTED_HOSTS, updated)
+        }
+    }
+
+    fun loadedRuleCount(): Int = RustAdblockClient.loadedRuleCount()
+
+    fun isRustEngineLoaded(): Boolean = RustAdblockClient.isLoaded()
+
+    suspend fun ensureEngineReady(context: Context) {
+        val appContext = context.applicationContext
+        ensurePrefsLoaded(appContext)
+        val loadedCache = RustAdblockClient.loadFromCache(appContext)
+        val ageMs = System.currentTimeMillis() - RustAdblockClient.lastUpdatedMillis(appContext)
+        if (!loadedCache || ageMs > REFRESH_INTERVAL_MS) {
+            refreshFilterLists(appContext)
+        }
+    }
+
+    suspend fun refreshFilterLists(context: Context): Int = withContext(Dispatchers.IO) {
+        if (!RustAdblockClient.isAvailable()) return@withContext 0
+        val appContext = context.applicationContext
+        refreshLock.withLock {
+            val client = appContext.appGraph.networkHelper.client
+            val downloaded = mutableListOf<String>()
+            for (url in DEFAULT_FILTER_LIST_URLS) {
+                runCatching {
+                    client.newCall(GET(url)).execute().use { response ->
+                        if (response.isSuccessful) {
+                            response.body.string().takeIf { it.isNotBlank() }?.let(downloaded::add)
+                        }
+                    }
+                }.onFailure { err ->
+                    logcat(LogPriority.WARN, err) { "Failed to download filter list $url" }
+                }
+            }
+            if (downloaded.isEmpty()) {
+                return@withLock RustAdblockClient.loadedRuleCount()
+            }
+            RustAdblockClient.replaceFromLists(appContext, downloaded)
+        }
+    }
+
+    fun shouldBlock(
+        uri: Uri?,
+        sourceUrl: String = "",
+        requestType: String = "other",
+    ): Boolean {
         val rawUrl = uri?.toString() ?: return false
         val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
         if (scheme != "http" && scheme != "https") return false
@@ -232,23 +302,94 @@ object WebViewAdBlocker {
         if (path.startsWith("/cdn-cgi/") || path.startsWith("/recaptcha/")) return false
         if (MEDIA_EXTENSIONS.any { path.endsWith(it) }) return false
 
-        if (isBlockedHost(host)) return true
+        // Consult Brave's adblock-rust engine (EasyList + EasyPrivacy + uBlock Origin) first.
+        val rustDecision = RustAdblockClient.shouldBlock(
+            url = rawUrl,
+            sourceUrl = sourceUrl.ifBlank { rawUrl },
+            requestType = requestType,
+        )
+        if (rustDecision != null) {
+            return rustDecision
+        }
 
+        // Fast fallback before full filter lists finish downloading.
+        if (isFallbackBlockedHost(host)) return true
         val lowerUrl = rawUrl.lowercase(Locale.ROOT)
-        return BLOCKED_URL_PATTERNS.any { lowerUrl.contains(it) }
+        return FALLBACK_URL_PATTERNS.any { lowerUrl.contains(it) }
+    }
+
+    fun inferRequestType(uri: Uri?, isMainFrame: Boolean): String {
+        if (isMainFrame) return "document"
+        val path = uri?.path?.lowercase(Locale.ROOT).orEmpty()
+        return when {
+            path.endsWith(".js") || path.endsWith(".mjs") -> "script"
+            path.endsWith(".css") -> "stylesheet"
+            path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".jpeg") ||
+                path.endsWith(".gif") || path.endsWith(".webp") || path.endsWith(".svg") -> "image"
+            path.endsWith(".woff") || path.endsWith(".woff2") || path.endsWith(".ttf") -> "font"
+            path.endsWith(".xml") || path.endsWith(".json") -> "xmlhttprequest"
+            else -> "other"
+        }
     }
 
     fun emptyResponse(): WebResourceResponse {
         return WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), ByteArrayInputStream(EMPTY_BYTES))
     }
 
-    fun cosmeticJs(): String = COSMETIC_AND_POPUP_JS
+    fun cosmeticJs(pageUrl: String): String {
+        val rustCss = if (pageUrl.startsWith("http")) RustAdblockClient.cosmeticCss(pageUrl) else ""
+        val combinedCss = buildString {
+            append(FALLBACK_COSMETIC_CSS)
+            if (rustCss.isNotBlank()) {
+                append('\n')
+                append(rustCss)
+            }
+        }
+        val escapedCss = combinedCss
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\n", "")
+            .replace("\r", "")
+        val hintsArray = POPUP_HINTS.joinToString(prefix = "[", postfix = "]") { "'$it'" }
+        return """
+            (function() {
+                try {
+                    var id = '__rorayomi_adblock_css';
+                    var style = document.getElementById(id);
+                    if (!style) {
+                        style = document.createElement('style');
+                        style.id = id;
+                        (document.head || document.documentElement).appendChild(style);
+                    }
+                    style.textContent = '$escapedCss';
+                } catch (e) {}
+                if (!window.__rorayomiAdBlockOpenPatched) {
+                    window.__rorayomiAdBlockOpenPatched = true;
+                    try {
+                        var origOpen = window.open;
+                        var blockedHints = $hintsArray;
+                        window.open = function(url) {
+                            if (typeof url === 'string' && url.length > 0) {
+                                var lower = url.toLowerCase();
+                                for (var i = 0; i < blockedHints.length; i++) {
+                                    if (lower.indexOf(blockedHints[i]) !== -1) {
+                                        return null;
+                                    }
+                                }
+                            }
+                            return origOpen ? origOpen.apply(window, arguments) : null;
+                        };
+                    } catch (e) {}
+                }
+            })();
+        """.trimIndent()
+    }
 
     private fun isChallengeHost(host: String): Boolean {
         return ALLOWED_CHALLENGE_HOSTS.any { host == it || host.endsWith(".$it") }
     }
 
-    private fun isBlockedHost(host: String): Boolean {
-        return BLOCKED_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
+    private fun isFallbackBlockedHost(host: String): Boolean {
+        return FALLBACK_BLOCKED_HOST_SUFFIXES.any { host == it || host.endsWith(".$it") }
     }
 }

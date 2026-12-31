@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -102,14 +104,30 @@ fun WebViewScreenContent(
     val navigator = currentWindow.navigator
 
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
     var isActive by remember { mutableStateOf(true) }
     // SY -->
-    var adBlockEnabled by remember { mutableStateOf(true) }
+    val currentHost = remember(currentUrl) { currentUrl.toUri().host }
+    var adBlockEnabled by remember {
+        WebViewAdBlocker.ensurePrefsLoaded(context)
+        mutableStateOf(!WebViewAdBlocker.isHostAllowlisted(url.toUri().host))
+    }
     var blockedCount by remember { mutableIntStateOf(0) }
+    var ruleCount by remember { mutableIntStateOf(WebViewAdBlocker.loadedRuleCount()) }
+    var isUpdatingFilters by remember { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
+        WebViewAdBlocker.ensureEngineReady(context)
+        ruleCount = WebViewAdBlocker.loadedRuleCount()
+    }
+
+    LaunchedEffect(currentHost) {
+        adBlockEnabled = !WebViewAdBlocker.isHostAllowlisted(currentHost)
+    }
     // SY <--
 
     DisposableEffect(Unit) {
@@ -128,7 +146,7 @@ fun WebViewScreenContent(
                 }
                 // SY -->
                 if (adBlockEnabled) {
-                    view.evaluateJavascript(WebViewAdBlocker.cosmeticJs(), null)
+                    view.evaluateJavascript(WebViewAdBlocker.cosmeticJs(url ?: currentUrl), null)
                 }
                 // SY <--
             }
@@ -137,7 +155,7 @@ fun WebViewScreenContent(
                 super.onPageFinished(view, url)
                 // SY -->
                 if (adBlockEnabled) {
-                    view.evaluateJavascript(WebViewAdBlocker.cosmeticJs(), null)
+                    view.evaluateJavascript(WebViewAdBlocker.cosmeticJs(url ?: currentUrl), null)
                 }
                 // SY <--
                 scope.launch {
@@ -151,9 +169,13 @@ fun WebViewScreenContent(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): WebResourceResponse? {
-                if (adBlockEnabled && WebViewAdBlocker.shouldBlock(request?.url)) {
-                    scope.launch { blockedCount++ }
-                    return WebViewAdBlocker.emptyResponse()
+                val targetUri = request?.url
+                if (adBlockEnabled && targetUri != null) {
+                    val type = WebViewAdBlocker.inferRequestType(targetUri, request.isForMainFrame)
+                    if (WebViewAdBlocker.shouldBlock(targetUri, sourceUrl = currentUrl, requestType = type)) {
+                        scope.launch { blockedCount++ }
+                        return WebViewAdBlocker.emptyResponse()
+                    }
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -181,7 +203,7 @@ fun WebViewScreenContent(
                 if (url.startsWith("intent://")) return true
 
                 // SY -->
-                if (adBlockEnabled && WebViewAdBlocker.shouldBlock(request.url)) {
+                if (adBlockEnabled && WebViewAdBlocker.shouldBlock(request.url, sourceUrl = currentUrl, requestType = "document")) {
                     blockedCount++
                     if (windowStack.size > 1 && view == currentWindow.webView && view?.url.isNullOrBlank()) {
                         windowStack.removeAt(windowStack.lastIndex)
@@ -330,19 +352,45 @@ fun WebViewScreenContent(
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                         onClick = {
-                                            adBlockEnabled = !adBlockEnabled
+                                            val next = !adBlockEnabled
+                                            adBlockEnabled = next
+                                            WebViewAdBlocker.setHostAllowlisted(context, currentHost, allowlisted = !next)
                                             navigator.reload()
                                         },
                                     ),
                                     AppBar.OverflowAction(
                                         title = if (adBlockEnabled) {
-                                            "Disable AdBlock ($blockedCount blocked)"
+                                            "Disable AdBlock on site ($blockedCount blocked)"
                                         } else {
-                                            "Enable AdBlock"
+                                            "Enable AdBlock on site"
                                         },
                                         onClick = {
-                                            adBlockEnabled = !adBlockEnabled
+                                            val next = !adBlockEnabled
+                                            adBlockEnabled = next
+                                            WebViewAdBlocker.setHostAllowlisted(context, currentHost, allowlisted = !next)
                                             navigator.reload()
+                                        },
+                                    ),
+                                    AppBar.OverflowAction(
+                                        title = when {
+                                            isUpdatingFilters -> "Updating AdBlock lists..."
+                                            ruleCount > 0 -> "Update AdBlock lists ($ruleCount rules)"
+                                            else -> "Download AdBlock lists"
+                                        },
+                                        onClick = {
+                                            if (isUpdatingFilters) return@OverflowAction
+                                            isUpdatingFilters = true
+                                            scope.launch {
+                                                val updated = WebViewAdBlocker.refreshFilterLists(context)
+                                                ruleCount = updated
+                                                isUpdatingFilters = false
+                                                val msg = if (updated > 0) {
+                                                    "AdBlock updated: $updated rules"
+                                                } else {
+                                                    "Failed to update AdBlock lists"
+                                                }
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            }
                                         },
                                     ),
                                     // SY <--
