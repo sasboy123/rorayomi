@@ -4,7 +4,6 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,7 +21,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.rememberIs24HourSystem
 import eu.kanade.tachiyomi.BuildConfig
@@ -91,12 +89,6 @@ fun AboutScreen() {
         ScrollbarLazyColumn(
             contentPadding = contentPadding,
         ) {
-            item {
-                LogoHeader(
-                    iconPadding = PaddingValues(vertical = 56.dp),
-                )
-            }
-
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.version),
