@@ -77,7 +77,11 @@ enum class ReadingMode(
         }
 
         fun toViewer(preference: Int?, activity: ReaderActivity): Viewer {
-            if (activity.appGraph.basePreferences.highQualityRenderer.get()) {
+            // SY -->
+            val useExperimental = activity.appGraph.basePreferences.experimentalImageViewer.get()
+            // SY <--
+            if (/* SY --> */ !useExperimental && /* SY <-- */ activity.appGraph.basePreferences.highQualityRenderer.get()) {
+                return when (fromPreference(preference)) {
                 return when (fromPreference(preference)) {
                     LEFT_TO_RIGHT -> WebGpuViewer(activity, isReversed = false, isVertical = false)
                     RIGHT_TO_LEFT -> WebGpuViewer(activity, isReversed = true, isVertical = false)

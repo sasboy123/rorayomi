@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
 import eu.kanade.tachiyomi.data.coil.MangaKeyer
 import eu.kanade.tachiyomi.data.coil.PagePreviewFetcher
 import eu.kanade.tachiyomi.data.coil.PagePreviewKeyer
+import eu.kanade.tachiyomi.data.coil.RustImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.PendingTombstones
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
@@ -346,6 +347,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 // NetworkFetcher.Factory
                 add(OkHttpNetworkFetcherFactory(callFactoryLazy::value))
                 // Decoder.Factory
+                // SY -->
+                add(RustImageDecoder.Factory(basePreferences))
+                // SY <--
                 add(ImageDecoder.Factory(/* SY --> */ cbzCrypto.value /* SY <-- */))
                 // Fetcher.Factory
                 add(BufferedSourceFetcher.Factory())

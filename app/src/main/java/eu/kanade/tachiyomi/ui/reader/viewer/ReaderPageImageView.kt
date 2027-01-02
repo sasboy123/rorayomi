@@ -43,7 +43,9 @@ import eu.kanade.tachiyomi.data.coil.webtoonStrips
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonStripImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.view.isVisibleOnScreen
+import mihon.app.di.appGraph
 import okio.BufferedSource
+import tachiyomi.core.common.util.system.ImageUtil
 
 /**
  * A wrapper view for showing page image.
@@ -211,6 +213,19 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     fun setImage(source: BufferedSource, isAnimated: Boolean, config: Config) {
         this.config = config
+        // SY -->
+        val useExperimental = context.appGraph.basePreferences.experimentalImageViewer.get()
+        if (useExperimental && !isAnimated && isExtendedFormatSource(source)) {
+            if (isWebtoon) {
+                prepareStripImageView()
+                setStripImage(source, config)
+            } else {
+                prepareNonAnimatedImageView()
+                setExtendedImageViaCoil(source, config)
+            }
+            return
+        }
+        // SY <--
         if (isAnimated) {
             prepareAnimatedImageView()
             setAnimatedImage(source, config)
@@ -222,6 +237,43 @@ open class ReaderPageImageView @JvmOverloads constructor(
             setNonAnimatedImage(source, config)
         }
     }
+
+    // SY -->
+    private fun isExtendedFormatSource(source: BufferedSource): Boolean {
+        return runCatching {
+            source.peek().inputStream().use { stream ->
+                val header = ByteArray(32)
+                val read = stream.read(header)
+                read > 0 && ImageUtil.findExtendedImageType(header, read) != null
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun setExtendedImageViaCoil(data: BufferedSource, config: Config) {
+        stripRequest?.dispose()
+        stripRequest = ImageRequest.Builder(context)
+            .data(data.peek())
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .diskCachePolicy(CachePolicy.DISABLED)
+            .target(
+                onSuccess = { result ->
+                    val drawable = result.asDrawable(context.resources)
+                    setNonAnimatedImage(drawable, config)
+                },
+            )
+            .listener(
+                onError = { _, result ->
+                    onImageLoadError(result.throwable)
+                },
+            )
+            .size(ViewSizeResolver(this))
+            .precision(Precision.INEXACT)
+            .cropBorders(config.cropBorders)
+            .crossfade(false)
+            .build()
+            .let(context.imageLoader::enqueue)
+    }
+    // SY <--
 
     fun recycle() {
         stripRequest?.dispose()

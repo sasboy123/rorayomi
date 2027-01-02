@@ -39,6 +39,13 @@ class BasePreferences(
 
     val highQualityRenderer: Preference<Boolean> = preferenceStore.getBoolean("pref_high_quality_renderer_key", false)
 
+    // SY -->
+    val experimentalImageViewer: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_experimental_image_viewer_key",
+        false,
+    )
+    // SY <--
+
     val installationId: Preference<String> = preferenceStore.getString(Preference.appStateKey("installation_id"), "")
 
     val skippedAppUpdate: Preference<String> = preferenceStore.getString(

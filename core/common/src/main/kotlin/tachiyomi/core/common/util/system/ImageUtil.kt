@@ -46,8 +46,21 @@ object ImageUtil {
     }
 
     fun findImageType(stream: InputStream): ImageType? {
+        // SY -->
+        val buffered = if (stream.markSupported()) stream else stream.buffered()
+        var header: ByteArray? = null
+        var read = 0
+        try {
+            buffered.mark(64)
+            header = ByteArray(32)
+            read = buffered.read(header)
+            buffered.reset()
+        } catch (_: Exception) {
+            header = null
+        }
+        // SY <--
         return try {
-            val format = ImageDecoder.open(stream).use { dec -> dec.format }
+            val format = ImageDecoder.open(/* SY --> */ buffered /* SY <-- */).use { dec -> dec.format }
             when (format) {
                 ImageDecoder.Format.JPEG -> ImageType.JPEG
                 ImageDecoder.Format.PNG -> ImageType.PNG
@@ -57,13 +70,65 @@ object ImageUtil {
                 ImageDecoder.Format.HEIF -> ImageType.HEIF
                 ImageDecoder.Format.JXL -> ImageType.JXL
                 ImageDecoder.Format.JP2 -> ImageType.JP2
-                else -> null
+                // SY -->
+                else -> if (header != null && read > 0) findExtendedImageType(header, read) else null
+                // SY <--
             }
         } catch (e: Exception) {
+            // SY -->
+            val extended = if (header != null && read > 0) findExtendedImageType(header, read) else null
+            if (extended != null) return extended
+            // SY <--
             logcat(LogPriority.ERROR) { "findImageType: ${e.message}" }
             null
         }
     }
+
+    // SY -->
+    fun findExtendedImageType(header: ByteArray, length: Int = header.size): ImageType? {
+        if (length < 2) return null
+        fun u8(i: Int): Int = header[i].toInt() and 0xFF
+        return when {
+            // BMP: "BM"
+            u8(0) == 0x42 && u8(1) == 0x4D -> ImageType.BMP
+            // TIFF: "II*\0" or "MM\0*"
+            length >= 4 && (
+                (u8(0) == 0x49 && u8(1) == 0x49 && u8(2) == 0x2A && u8(3) == 0x00) ||
+                    (u8(0) == 0x4D && u8(1) == 0x4D && u8(2) == 0x00 && u8(3) == 0x2A)
+                ) -> ImageType.TIFF
+            // ICO: 00 00 01 00
+            length >= 4 && u8(0) == 0x00 && u8(1) == 0x00 && u8(2) == 0x01 && u8(3) == 0x00 -> ImageType.ICO
+            // QOI: "qoif"
+            length >= 4 && u8(0) == 0x71 && u8(1) == 0x6F && u8(2) == 0x69 && u8(3) == 0x66 -> ImageType.QOI
+            // Farbfeld: "farbfeld"
+            length >= 8 &&
+                u8(0) == 0x66 && u8(1) == 0x61 && u8(2) == 0x72 && u8(3) == 0x62 &&
+                u8(4) == 0x66 && u8(5) == 0x65 && u8(6) == 0x6C && u8(7) == 0x64 -> ImageType.FF
+            // PNM: P1..P7 followed by whitespace
+            length >= 3 && u8(0) == 0x50 && u8(1) in 0x31..0x37 &&
+                (u8(2) == 0x0A || u8(2) == 0x0D || u8(2) == 0x20 || u8(2) == 0x09) -> ImageType.PNM
+            // Radiance HDR: "#?RADIANCE" or "#?RGBE"
+            length >= 6 && u8(0) == 0x23 && u8(1) == 0x3F && (
+                (length >= 10 && String(header, 0, 10, Charsets.US_ASCII) == "#?RADIANCE") ||
+                    String(header, 0, 6, Charsets.US_ASCII) == "#?RGBE"
+                ) -> ImageType.HDR
+            else -> null
+        }
+    }
+
+    fun isExtendedRasterType(type: ImageType?): Boolean = when (type) {
+        ImageType.BMP,
+        ImageType.TIFF,
+        ImageType.ICO,
+        ImageType.TGA,
+        ImageType.QOI,
+        ImageType.PNM,
+        ImageType.HDR,
+        ImageType.FF,
+        -> true
+        else -> false
+    }
+    // SY <--
 
     fun getExtensionFromMimeType(mime: String?, openStream: () -> InputStream): String {
         val type = mime?.let { ImageType.entries.find { it.mime == mime } } ?: findImageType(openStream)
@@ -98,6 +163,16 @@ object ImageUtil {
         WEBP("image/webp", "webp"),
         JP2("image/jp2", "jp2"),
         JPX("image/jpx", "jpx"),
+        // SY -->
+        BMP("image/bmp", "bmp"),
+        TIFF("image/tiff", "tiff"),
+        ICO("image/x-icon", "ico"),
+        TGA("image/x-tga", "tga"),
+        QOI("image/qoi", "qoi"),
+        PNM("image/x-portable-anymap", "pnm"),
+        HDR("image/vnd.radiance", "hdr"),
+        FF("image/x-farbfeld", "ff"),
+        // SY <--
     }
 
     /**

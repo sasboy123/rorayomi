@@ -711,4 +711,6 @@ When this option is disabled, the gestures still work the same way, but those in
     <string name="label_all">All</string>
     <string name="label_manga">Manga</string>
     <string name="label_anime">Anime</string>
+    <string name="pref_experimental_image_viewer">Experimental image viewer</string>
+    <string name="pref_experimental_image_viewer_summary">Keep the classic reader behavior while adding Rust decoding for BMP, TIFF, ICO, TGA, QOI, PNM, Farbfeld, and HDR</string>
 </resources>

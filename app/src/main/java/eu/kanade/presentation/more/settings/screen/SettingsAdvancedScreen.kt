@@ -383,6 +383,13 @@ data object SettingsAdvancedScreen : SearchableSettings {
                     preference = basePreferences.highQualityRenderer,
                     title = stringResource(MR.strings.pref_high_quality_renderer),
                 ),
+                // SY -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = basePreferences.experimentalImageViewer,
+                    title = stringResource(SYMR.strings.pref_experimental_image_viewer),
+                    subtitle = stringResource(SYMR.strings.pref_experimental_image_viewer_summary),
+                ),
+                // SY <--
             ),
         )
     }
