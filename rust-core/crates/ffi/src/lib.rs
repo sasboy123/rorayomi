@@ -9,6 +9,8 @@ use tokio::task::JoinHandle;
 
 mod adblock_engine;
 pub use adblock_engine::AdblockEngineHandle;
+mod image_decoder;
+pub use image_decoder::{decode_extended_image, detect_extended_image_format, FfiDecodedImage};
 
 uniffi::setup_scaffolding!();
 

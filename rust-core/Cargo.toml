@@ -23,6 +23,7 @@ futures-util = "0.3"
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
 adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "ff", "hdr", "ico", "pnm", "qoi", "tga", "tiff"] }
 uniffi = "0.33"
 
 [profile.release]
