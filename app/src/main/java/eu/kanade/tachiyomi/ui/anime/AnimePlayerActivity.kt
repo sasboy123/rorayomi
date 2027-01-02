@@ -112,6 +112,7 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
     private var streamUrl: String = ""
     private var titleText: String = ""
     private var subtitleText: String = ""
+    private var episodeNumber: Float = -1f
     private var headers: Map<String, String> = emptyMap()
     private var externalSubtitles: List<Track> = emptyList()
     private var externalAudio: List<Track> = emptyList()
@@ -131,6 +132,7 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
     private var errorText by mutableStateOf<String?>(null)
     private var audioTracks by mutableStateOf<List<MpvTrack>>(emptyList())
     private var subtitleTracks by mutableStateOf<List<MpvTrack>>(emptyList())
+    private var skipIntervals by mutableStateOf<List<AniSkipInterval>>(emptyList())
 
     private lateinit var audioManager: AudioManager
     private var maxVolume = 15
@@ -155,6 +157,8 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
         streamUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         titleText = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         subtitleText = intent.getStringExtra(EXTRA_SUBTITLE).orEmpty()
+        episodeNumber = intent.getFloatExtra(EXTRA_EPISODE_NUMBER, -1f)
+            .takeIf { it > 0f } ?: AniSkipClient.parseEpisodeNumber(subtitleText)
         headers = readPairsExtra(EXTRA_HEADER_KEYS, EXTRA_HEADER_VALUES).toMap()
         externalSubtitles = readTracksExtra(EXTRA_SUB_URLS, EXTRA_SUB_LANGS)
         externalAudio = readTracksExtra(EXTRA_AUDIO_URLS, EXTRA_AUDIO_LANGS)
@@ -185,6 +189,7 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
                     errorText = errorText,
                     audioTracks = audioTracks,
                     subtitleTracks = subtitleTracks,
+                    skipIntervals = skipIntervals,
                     brightness = currentBrightness,
                     volume = currentVolumeFraction,
                     surfaceCallback = this,
@@ -200,6 +205,19 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
                     onSelectAudio = { id -> setTrack("aid", id) },
                     onSelectSubtitle = { id -> setTrack("sid", id) },
                 )
+                LaunchedEffect(titleText, episodeNumber, (durationSec / 10.0).toInt()) {
+                    if (skipIntervals.isEmpty() && titleText.isNotBlank() && episodeNumber > 0f) {
+                        val fetched = AniSkipClient.fetchSkipTimes(
+                            context = this@AnimePlayerActivity,
+                            animeTitle = titleText,
+                            episodeNumber = episodeNumber,
+                            episodeLengthSec = durationSec,
+                        )
+                        if (fetched.isNotEmpty()) {
+                            skipIntervals = fetched
+                        }
+                    }
+                }
             }
         }
     }
@@ -536,6 +554,7 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
         private const val EXTRA_URL = "url"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_SUBTITLE = "subtitle"
+        private const val EXTRA_EPISODE_NUMBER = "episode_number"
         private const val EXTRA_HEADER_KEYS = "header_keys"
         private const val EXTRA_HEADER_VALUES = "header_values"
         private const val EXTRA_SUB_URLS = "sub_urls"
@@ -557,11 +576,13 @@ class AnimePlayerActivity : ComponentActivity(), MPVLib.EventObserver, SurfaceHo
             subtitleTracks: List<Track> = emptyList(),
             audioTracks: List<Track> = emptyList(),
             mpvArgs: List<Pair<String, String>> = emptyList(),
+            episodeNumber: Float = -1f,
         ): Intent {
             return Intent(context, AnimePlayerActivity::class.java).apply {
                 putExtra(EXTRA_URL, url)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_SUBTITLE, subtitle)
+                putExtra(EXTRA_EPISODE_NUMBER, episodeNumber)
                 putStringArrayListExtra(EXTRA_HEADER_KEYS, ArrayList(headers.keys))
                 putStringArrayListExtra(EXTRA_HEADER_VALUES, ArrayList(headers.values))
                 putStringArrayListExtra(EXTRA_SUB_URLS, ArrayList(subtitleTracks.map { it.url }))
@@ -590,6 +611,7 @@ private fun PlayerScreen(
     errorText: String?,
     audioTracks: List<MpvTrack>,
     subtitleTracks: List<MpvTrack>,
+    skipIntervals: List<AniSkipInterval>,
     brightness: Float,
     volume: Float,
     surfaceCallback: SurfaceHolder.Callback,
@@ -620,6 +642,9 @@ private fun PlayerScreen(
 
     val coral = MaterialTheme.colorScheme.primary
     val hasActiveSub = subtitleTracks.any { it.selected }
+    val activeSkip = remember(positionSec, skipIntervals) {
+        skipIntervals.firstOrNull { positionSec in it.startTimeSec..it.endTimeSec }
+    }
 
     // Auto-hide controls after 4 seconds while actively playing
     LaunchedEffect(controlsVisible, isPaused, trackSheetType, interactionTick, isLocked) {
@@ -770,6 +795,49 @@ private fun PlayerScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(16.dp),
                     )
+                }
+            }
+
+            // AniSkip floating Skip Intro / Outro / Recap button
+            AnimatedVisibility(
+                visible = activeSkip != null && !isLocked,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .displayCutoutPadding()
+                    .navigationBarsPadding()
+                    .padding(end = 22.dp, bottom = if (controlsVisible) 118.dp else 28.dp),
+            ) {
+                activeSkip?.let { skip ->
+                    Surface(
+                        shape = CircleShape,
+                        color = coral,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        onClick = {
+                            onSeekTo(skip.endTimeSec)
+                            interactionTick++
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
+                                contentDescription = null,
+                                tint = Color(0xFF1F0007),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = skip.label,
+                                color = Color(0xFF1F0007),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                    }
                 }
             }
 

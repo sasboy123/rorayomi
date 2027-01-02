@@ -304,6 +304,7 @@ fun AnimeDetailScreen(
                 subtitleTracks = resolved.subtitleTracks,
                 audioTracks = resolved.audioTracks,
                 mpvArgs = resolved.mpvArgs,
+                episodeNumber = episode.episode_number,
             )
             AnimeQuickStore.recordWatched(
                 context = context,
