@@ -27,6 +27,8 @@ object WebViewAdBlocker {
 
     private const val PREFS_NAME = "webview_adblock_prefs"
     private const val KEY_ALLOWLISTED_HOSTS = "allowlisted_hosts"
+    private const val KEY_LISTS_VERSION = "filter_lists_version"
+    private const val FILTER_LISTS_VERSION = 2
     private val REFRESH_INTERVAL_MS = TimeUnit.DAYS.toMillis(7)
 
     val DEFAULT_FILTER_LIST_URLS = listOf(
@@ -36,6 +38,8 @@ object WebViewAdBlocker {
         "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
         "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
         "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt",
+        "https://filters.adtidy.org/extension/ublock/filters/11.txt",
+        "https://filters.adtidy.org/extension/ublock/filters/19.txt",
     )
 
     private val EMPTY_BYTES = ByteArray(0)
@@ -256,9 +260,14 @@ object WebViewAdBlocker {
         val appContext = context.applicationContext
         ensurePrefsLoaded(appContext)
         val loadedCache = RustAdblockClient.loadFromCache(appContext)
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val cachedVersion = prefs.getInt(KEY_LISTS_VERSION, 0)
         val ageMs = System.currentTimeMillis() - RustAdblockClient.lastUpdatedMillis(appContext)
-        if (!loadedCache || ageMs > REFRESH_INTERVAL_MS) {
-            refreshFilterLists(appContext)
+        if (!loadedCache || cachedVersion < FILTER_LISTS_VERSION || ageMs > REFRESH_INTERVAL_MS) {
+            val rules = refreshFilterLists(appContext)
+            if (rules > 0) {
+                prefs.edit { putInt(KEY_LISTS_VERSION, FILTER_LISTS_VERSION) }
+            }
         }
     }
 
